@@ -1,0 +1,23 @@
+{
+  "name": "hostel-booking-management-system",
+  "version": "1.0.0",
+  "description": "Full-Stack Hostel Booking Management System with React, Node.js, Express, MongoDB, and Tailwind CSS",
+  "private": true,
+  "scripts": {
+    "dev:backend": "cd backend && npm run dev",
+    "dev:frontend": "cd frontend && npm run dev",
+    "build:frontend": "cd frontend && npm run build",
+    "seed": "cd backend && npm run seed"
+  },
+  "keywords": [
+    "hostel",
+    "booking",
+    "react",
+    "nodejs",
+    "mongodb",
+    "razorpay",
+    "rbac"
+  ],
+  "author": "DeepMind Team",
+  "license": "MIT"
+}

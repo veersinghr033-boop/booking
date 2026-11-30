@@ -1,0 +1,316 @@
+import Room from '../models/Room.js';
+import Hostel from '../models/Hostel.js';
+import Booking from '../models/Booking.js';
+import { processUploadedFile } from '../middleware/uploadMiddleware.js';
+
+// @desc    Get rooms by hostel ID
+// @route   GET /api/rooms/hostel/:hostelId
+// @access  Public
+export const getRoomsByHostel = async (req, res, next) => {
+  try {
+    const { roomType, status, minPrice, maxPrice } = req.query;
+    const query = { hostelId: req.params.hostelId };
+
+    if (roomType && roomType !== 'all') query.roomType = roomType;
+    if (status && status !== 'all') query.status = status;
+    if (minPrice || maxPrice) {
+      query.pricePerMonth = {};
+      if (minPrice) query.pricePerMonth.$gte = Number(minPrice);
+      if (maxPrice) query.pricePerMonth.$lte = Number(maxPrice);
+    }
+
+    const rooms = await Room.find(query).sort({ roomNumber: 1 });
+
+    res.status(200).json({
+      success: true,
+      count: rooms.length,
+      rooms,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Get single room by ID
+// @route   GET /api/rooms/:id
+// @access  Public
+export const getRoomById = async (req, res, next) => {
+  try {
+    const room = await Room.findById(req.params.id).populate('hostelId', 'name city address');
+    if (!room) {
+      return res.status(404).json({ success: false, message: 'Room not found' });
+    }
+    res.status(200).json({ success: true, room });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Check room availability for date range
+// @route   GET /api/rooms/:id/check-availability
+// @access  Public
+export const checkRoomAvailability = async (req, res, next) => {
+  try {
+    const { checkInDate, checkOutDate } = req.query;
+
+    if (!checkInDate || !checkOutDate) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please provide both check-in and check-out dates',
+      });
+    }
+
+    const checkIn = new Date(checkInDate);
+    const checkOut = new Date(checkOutDate);
+
+    if (checkIn >= checkOut) {
+      return res.status(400).json({
+        success: false,
+        message: 'Check-out date must be after check-in date',
+      });
+    }
+
+    const room = await Room.findById(req.params.id);
+    if (!room) {
+      return res.status(404).json({ success: false, message: 'Room not found' });
+    }
+
+    if (room.status === 'maintenance') {
+      return res.status(200).json({
+        success: true,
+        available: false,
+        message: 'This room is currently under maintenance',
+      });
+    }
+
+    // Find active bookings that overlap with requested date range
+    // Overlap condition: (existingCheckIn < requestedCheckOut) AND (existingCheckOut > requestedCheckIn)
+    const overlappingBookings = await Booking.find({
+      roomId: room._id,
+      status: { $in: ['Pending', 'Confirmed'] },
+      $or: [
+        {
+          checkInDate: { $lt: checkOut },
+          checkOutDate: { $gt: checkIn },
+        },
+      ],
+    });
+
+    // Check capacity: each booking takes 1 bed
+    const activeBedsOccupied = overlappingBookings.length;
+    const isAvailable = activeBedsOccupied < room.capacity;
+    const remainingBeds = Math.max(0, room.capacity - activeBedsOccupied);
+
+    res.status(200).json({
+      success: true,
+      available: isAvailable,
+      capacity: room.capacity,
+      occupiedBeds: activeBedsOccupied,
+      remainingBeds,
+      overlappingCount: activeBedsOccupied,
+      message: isAvailable 
+        ? `${remainingBeds} bed(s) available for the chosen dates`
+        : 'No beds available for the selected dates',
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Create new room
+// @route   POST /api/rooms
+// @access  Private (Hostel Admin / Super Admin)
+export const createRoom = async (req, res, next) => {
+  try {
+    const {
+      hostelId,
+      roomNumber,
+      floor,
+      roomType,
+      capacity,
+      pricePerMonth,
+      pricePerDay,
+      amenities,
+      description,
+      status,
+    } = req.body;
+
+    // Verify hostel exists and belongs to user
+    const hostel = await Hostel.findById(hostelId);
+    if (!hostel) {
+      return res.status(404).json({ success: false, message: 'Hostel not found' });
+    }
+
+    if (
+      req.user.role !== 'superadmin' &&
+      hostel.adminId.toString() !== req.user._id.toString()
+    ) {
+      return res.status(403).json({ success: false, message: 'Not authorized for this hostel' });
+    }
+
+    // Check duplicate room number
+    const existing = await Room.findOne({ hostelId, roomNumber });
+    if (existing) {
+      return res.status(400).json({
+        success: false,
+        message: `Room number "${roomNumber}" already exists in this hostel`,
+      });
+    }
+
+    const room = await Room.create({
+      hostelId,
+      roomNumber,
+      floor: floor ? Number(floor) : 1,
+      roomType: roomType || 'Double',
+      capacity: Number(capacity) || 2,
+      pricePerMonth: Number(pricePerMonth),
+      pricePerDay: pricePerDay ? Number(pricePerDay) : Math.round(Number(pricePerMonth) / 30),
+      amenities: Array.isArray(amenities) ? amenities : (amenities ? JSON.parse(amenities) : undefined),
+      description: description || undefined,
+      status: status || 'available',
+    });
+
+    // Update hostel startingPrice if this room is cheaper
+    if (room.pricePerMonth < hostel.startingPrice) {
+      hostel.startingPrice = room.pricePerMonth;
+      await hostel.save();
+    }
+
+    res.status(201).json({
+      success: true,
+      message: 'Room added successfully',
+      room,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Update room
+// @route   PUT /api/rooms/:id
+// @access  Private (Hostel Admin / Super Admin)
+export const updateRoom = async (req, res, next) => {
+  try {
+    const room = await Room.findById(req.params.id);
+    if (!room) {
+      return res.status(404).json({ success: false, message: 'Room not found' });
+    }
+
+    const hostel = await Hostel.findById(room.hostelId);
+    if (
+      req.user.role !== 'superadmin' &&
+      hostel.adminId.toString() !== req.user._id.toString()
+    ) {
+      return res.status(403).json({ success: false, message: 'Not authorized to modify this room' });
+    }
+
+    const {
+      roomNumber,
+      floor,
+      roomType,
+      capacity,
+      pricePerMonth,
+      pricePerDay,
+      amenities,
+      description,
+      status,
+    } = req.body;
+
+    if (roomNumber) room.roomNumber = roomNumber;
+    if (floor !== undefined) room.floor = Number(floor);
+    if (roomType) room.roomType = roomType;
+    if (capacity !== undefined) room.capacity = Number(capacity);
+    if (pricePerMonth !== undefined) room.pricePerMonth = Number(pricePerMonth);
+    if (pricePerDay !== undefined) room.pricePerDay = Number(pricePerDay);
+    if (amenities) {
+      room.amenities = Array.isArray(amenities) ? amenities : JSON.parse(amenities);
+    }
+    if (description !== undefined) room.description = description;
+    if (status) room.status = status;
+
+    await room.save();
+
+    res.status(200).json({
+      success: true,
+      message: 'Room updated successfully',
+      room,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Delete room
+// @route   DELETE /api/rooms/:id
+// @access  Private (Hostel Admin / Super Admin)
+export const deleteRoom = async (req, res, next) => {
+  try {
+    const room = await Room.findById(req.params.id);
+    if (!room) {
+      return res.status(404).json({ success: false, message: 'Room not found' });
+    }
+
+    const hostel = await Hostel.findById(room.hostelId);
+    if (
+      req.user.role !== 'superadmin' &&
+      hostel.adminId.toString() !== req.user._id.toString()
+    ) {
+      return res.status(403).json({ success: false, message: 'Not authorized to delete this room' });
+    }
+
+    // Check if there are active bookings
+    const activeBookings = await Booking.countDocuments({
+      roomId: room._id,
+      status: { $in: ['Pending', 'Confirmed'] },
+    });
+
+    if (activeBookings > 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'Cannot delete room with active or pending bookings. Cancel or complete them first.',
+      });
+    }
+
+    await Room.findByIdAndDelete(req.params.id);
+
+    res.status(200).json({
+      success: true,
+      message: 'Room deleted successfully',
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Upload room images
+// @route   POST /api/rooms/:id/images
+// @access  Private (Hostel Admin / Super Admin)
+export const uploadRoomImages = async (req, res, next) => {
+  try {
+    const room = await Room.findById(req.params.id);
+    if (!room) {
+      return res.status(404).json({ success: false, message: 'Room not found' });
+    }
+
+    if (!req.files || req.files.length === 0) {
+      return res.status(400).json({ success: false, message: 'Please upload images' });
+    }
+
+    const urls = [];
+    for (const file of req.files) {
+      const url = await processUploadedFile(file, req);
+      if (url) urls.push(url);
+    }
+
+    room.images.push(...urls);
+    await room.save();
+
+    res.status(200).json({
+      success: true,
+      message: 'Room images uploaded',
+      images: room.images,
+    });
+  } catch (error) {
+    next(error);
+  }
+};

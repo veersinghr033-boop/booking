@@ -1,0 +1,405 @@
+import Hostel from '../models/Hostel.js';
+import Room from '../models/Room.js';
+import User from '../models/User.js';
+import Notification from '../models/Notification.js';
+import { processUploadedFile } from '../middleware/uploadMiddleware.js';
+
+// @desc    Get all hostels with filters, search, and pagination
+// @route   GET /api/hostels
+// @access  Public
+export const getAllHostels = async (req, res, next) => {
+  try {
+    const {
+      search,
+      city,
+      genderType,
+      amenities,
+      minPrice,
+      maxPrice,
+      status,
+      sortBy = 'createdAt',
+      order = 'desc',
+      page = 1,
+      limit = 12,
+    } = req.query;
+
+    const query = {};
+
+    // Only approved hostels for unauthenticated or non-superadmin users
+    const isSuperAdmin = req.user && req.user.role === 'superadmin';
+    if (!isSuperAdmin) {
+      query.status = 'approved';
+    } else if (status && status !== 'all') {
+      query.status = status;
+    }
+
+    if (city && city !== 'all') {
+      query.city = { $regex: new RegExp(`^${city}$`, 'i') };
+    }
+
+    if (genderType && genderType !== 'all') {
+      query.genderType = genderType;
+    }
+
+    if (amenities) {
+      const amenitiesList = Array.isArray(amenities)
+        ? amenities
+        : amenities.split(',').map((a) => a.trim());
+      query.amenities = { $all: amenitiesList };
+    }
+
+    if (minPrice || maxPrice) {
+      query.startingPrice = {};
+      if (minPrice) query.startingPrice.$gte = Number(minPrice);
+      if (maxPrice) query.startingPrice.$lte = Number(maxPrice);
+    }
+
+    if (search) {
+      query.$or = [
+        { name: { $regex: search, $options: 'i' } },
+        { city: { $regex: search, $options: 'i' } },
+        { address: { $regex: search, $options: 'i' } },
+        { description: { $regex: search, $options: 'i' } },
+      ];
+    }
+
+    const sortOptions = {};
+    if (sortBy === 'priceAsc') sortOptions.startingPrice = 1;
+    else if (sortBy === 'priceDesc') sortOptions.startingPrice = -1;
+    else if (sortBy === 'rating') sortOptions.rating = -1;
+    else sortOptions[sortBy] = order === 'asc' ? 1 : -1;
+
+    const total = await Hostel.countDocuments(query);
+    const hostels = await Hostel.find(query)
+      .populate('adminId', 'name email phone avatar')
+      .sort(sortOptions)
+      .skip((page - 1) * limit)
+      .limit(Number(limit));
+
+    res.status(200).json({
+      success: true,
+      count: hostels.length,
+      total,
+      totalPages: Math.ceil(total / limit),
+      currentPage: Number(page),
+      hostels,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Get single hostel by ID
+// @route   GET /api/hostels/:id
+// @access  Public
+export const getHostelById = async (req, res, next) => {
+  try {
+    const hostel = await Hostel.findById(req.params.id).populate(
+      'adminId',
+      'name email phone avatar'
+    );
+
+    if (!hostel) {
+      return res.status(404).json({ success: false, message: 'Hostel not found' });
+    }
+
+    // Get rooms for this hostel
+    const rooms = await Room.find({ hostelId: hostel._id });
+
+    res.status(200).json({
+      success: true,
+      hostel,
+      rooms,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Create a new hostel
+// @route   POST /api/hostels
+// @access  Private (Hostel Admin / Super Admin)
+export const createHostel = async (req, res, next) => {
+  try {
+    const {
+      name,
+      description,
+      address,
+      city,
+      state,
+      pincode,
+      genderType,
+      amenities,
+      rules,
+      startingPrice,
+      contactPhone,
+      contactEmail,
+      mealIncluded,
+      establishedYear,
+      adminId,
+    } = req.body;
+
+    const targetAdminId = req.user.role === 'superadmin' && adminId ? adminId : req.user._id;
+
+    // Check if hostel admin already has a hostel
+    const existing = await Hostel.findOne({ adminId: targetAdminId });
+    if (existing && req.user.role !== 'superadmin') {
+      return res.status(400).json({
+        success: false,
+        message: 'You have already registered a hostel. Each admin can manage one hostel.',
+      });
+    }
+
+    const initialStatus = req.user.role === 'superadmin' ? 'approved' : 'pending';
+
+    const hostel = await Hostel.create({
+      name,
+      description,
+      address,
+      city,
+      state,
+      pincode,
+      genderType: genderType || 'coed',
+      amenities: Array.isArray(amenities) ? amenities : (amenities ? JSON.parse(amenities) : undefined),
+      rules: Array.isArray(rules) ? rules : (rules ? JSON.parse(rules) : undefined),
+      startingPrice: startingPrice ? Number(startingPrice) : 5000,
+      contactPhone: contactPhone || req.user.phone,
+      contactEmail: contactEmail || req.user.email,
+      mealIncluded: mealIncluded !== undefined ? mealIncluded : true,
+      establishedYear: establishedYear ? Number(establishedYear) : 2022,
+      adminId: targetAdminId,
+      status: initialStatus,
+    });
+
+    // Link hostel to user
+    await User.findByIdAndUpdate(targetAdminId, { hostelId: hostel._id });
+
+    // Send notification to super admin if submitted by hostel admin
+    if (req.user.role === 'hosteladmin') {
+      const superAdmins = await User.find({ role: 'superadmin' });
+      for (const sa of superAdmins) {
+        await Notification.create({
+          recipientId: sa._id,
+          title: 'New Hostel Registration Request',
+          message: `Hostel "${hostel.name}" in ${hostel.city} was submitted for review.`,
+          type: 'hostel',
+          link: `/admin/hostels`,
+        });
+      }
+    }
+
+    res.status(201).json({
+      success: true,
+      message: initialStatus === 'approved' 
+        ? 'Hostel created and approved' 
+        : 'Hostel registration request submitted for approval',
+      hostel,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Update hostel
+// @route   PUT /api/hostels/:id
+// @access  Private (Hostel Admin / Super Admin)
+export const updateHostel = async (req, res, next) => {
+  try {
+    const hostel = await Hostel.findById(req.params.id);
+    if (!hostel) {
+      return res.status(404).json({ success: false, message: 'Hostel not found' });
+    }
+
+    // Permission check
+    if (
+      req.user.role !== 'superadmin' &&
+      hostel.adminId.toString() !== req.user._id.toString()
+    ) {
+      return res.status(403).json({
+        success: false,
+        message: 'You are not authorized to update this hostel',
+      });
+    }
+
+    const {
+      name,
+      description,
+      address,
+      city,
+      state,
+      pincode,
+      genderType,
+      amenities,
+      rules,
+      startingPrice,
+      contactPhone,
+      contactEmail,
+      mealIncluded,
+      establishedYear,
+    } = req.body;
+
+    if (name) hostel.name = name;
+    if (description) hostel.description = description;
+    if (address) hostel.address = address;
+    if (city) hostel.city = city;
+    if (state) hostel.state = state;
+    if (pincode) hostel.pincode = pincode;
+    if (genderType) hostel.genderType = genderType;
+    if (amenities) {
+      hostel.amenities = Array.isArray(amenities) ? amenities : JSON.parse(amenities);
+    }
+    if (rules) {
+      hostel.rules = Array.isArray(rules) ? rules : JSON.parse(rules);
+    }
+    if (startingPrice !== undefined) hostel.startingPrice = Number(startingPrice);
+    if (contactPhone !== undefined) hostel.contactPhone = contactPhone;
+    if (contactEmail !== undefined) hostel.contactEmail = contactEmail;
+    if (mealIncluded !== undefined) hostel.mealIncluded = mealIncluded;
+    if (establishedYear !== undefined) hostel.establishedYear = Number(establishedYear);
+
+    await hostel.save();
+
+    res.status(200).json({
+      success: true,
+      message: 'Hostel updated successfully',
+      hostel,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Upload hostel images
+// @route   POST /api/hostels/:id/images
+// @access  Private (Hostel Admin / Super Admin)
+export const uploadHostelImages = async (req, res, next) => {
+  try {
+    const hostel = await Hostel.findById(req.params.id);
+    if (!hostel) {
+      return res.status(404).json({ success: false, message: 'Hostel not found' });
+    }
+
+    if (
+      req.user.role !== 'superadmin' &&
+      hostel.adminId.toString() !== req.user._id.toString()
+    ) {
+      return res.status(403).json({ success: false, message: 'Unauthorized' });
+    }
+
+    if (!req.files || req.files.length === 0) {
+      return res.status(400).json({ success: false, message: 'Please upload at least one image' });
+    }
+
+    const imageUrls = [];
+    for (const file of req.files) {
+      const url = await processUploadedFile(file, req);
+      if (url) imageUrls.push(url);
+    }
+
+    hostel.images.push(...imageUrls);
+    await hostel.save();
+
+    res.status(200).json({
+      success: true,
+      message: 'Images uploaded successfully',
+      images: hostel.images,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Approve or Reject Hostel Registration
+// @route   PATCH /api/hostels/:id/status
+// @access  Private (Super Admin)
+export const updateHostelStatus = async (req, res, next) => {
+  try {
+    const { status, rejectionReason } = req.body;
+    if (!['approved', 'rejected', 'pending'].includes(status)) {
+      return res.status(400).json({ success: false, message: 'Invalid status value' });
+    }
+
+    const hostel = await Hostel.findById(req.params.id);
+    if (!hostel) {
+      return res.status(404).json({ success: false, message: 'Hostel not found' });
+    }
+
+    hostel.status = status;
+    if (status === 'rejected' && rejectionReason) {
+      hostel.rejectionReason = rejectionReason;
+    }
+    await hostel.save();
+
+    // Notify the hostel admin
+    await Notification.create({
+      recipientId: hostel.adminId,
+      title: `Hostel ${status.toUpperCase()}`,
+      message: status === 'approved' 
+        ? `Congratulations! Your hostel "${hostel.name}" has been approved and is now live.`
+        : `Your hostel "${hostel.name}" registration was rejected. Reason: ${rejectionReason || 'Details provided by admin.'}`,
+      type: 'hostel',
+      link: '/hostel-admin',
+    });
+
+    res.status(200).json({
+      success: true,
+      message: `Hostel registration marked as ${status}`,
+      hostel,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Delete hostel
+// @route   DELETE /api/hostels/:id
+// @access  Private (Super Admin)
+export const deleteHostel = async (req, res, next) => {
+  try {
+    const hostel = await Hostel.findById(req.params.id);
+    if (!hostel) {
+      return res.status(404).json({ success: false, message: 'Hostel not found' });
+    }
+
+    // Delete associated rooms
+    await Room.deleteMany({ hostelId: hostel._id });
+
+    // Unlink admin
+    await User.findByIdAndUpdate(hostel.adminId, { hostelId: null });
+
+    await Hostel.findByIdAndDelete(req.params.id);
+
+    res.status(200).json({
+      success: true,
+      message: 'Hostel and associated rooms deleted successfully',
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Get currently logged-in Hostel Admin's hostel
+// @route   GET /api/hostels/my/hostel
+// @access  Private (Hostel Admin)
+export const getMyHostel = async (req, res, next) => {
+  try {
+    const hostel = await Hostel.findOne({ adminId: req.user._id });
+    if (!hostel) {
+      return res.status(200).json({
+        success: true,
+        hostel: null,
+        message: 'No hostel registered yet for this account',
+      });
+    }
+
+    const rooms = await Room.find({ hostelId: hostel._id }).sort({ roomNumber: 1 });
+
+    res.status(200).json({
+      success: true,
+      hostel,
+      rooms,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
