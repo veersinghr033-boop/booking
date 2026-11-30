@@ -22,7 +22,7 @@ export const RoomCard: React.FC<RoomCardProps> = ({ room, onSelectBooking }) => 
     }
   };
 
-  const isAvailable = room.status === 'available';
+  const isUnderMaintenance = room.status === 'maintenance';
   const coverImage =
     room.images && room.images.length > 0
       ? room.images[0]
@@ -55,13 +55,13 @@ export const RoomCard: React.FC<RoomCardProps> = ({ room, onSelectBooking }) => 
               <p className="text-xs text-slate-500 line-clamp-1 mt-0.5">{room.description}</p>
             </div>
             
-            {isAvailable ? (
+            {!isUnderMaintenance ? (
               <span className="px-2.5 py-1 text-xs font-semibold rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center gap-1">
-                <Check className="w-3.5 h-3.5" /> Available
+                <Check className="w-3.5 h-3.5" /> Check dates
               </span>
             ) : (
               <span className="px-2.5 py-1 text-xs font-semibold rounded-full bg-amber-50 text-amber-700 border border-amber-200 flex items-center gap-1">
-                <AlertCircle className="w-3.5 h-3.5" /> Occupied
+                <AlertCircle className="w-3.5 h-3.5" /> Under maintenance
               </span>
             )}
           </div>
@@ -75,7 +75,7 @@ export const RoomCard: React.FC<RoomCardProps> = ({ room, onSelectBooking }) => 
             <span className="text-slate-300">|</span>
             <span className="flex items-center gap-1.5 font-medium">
               <Bed className="w-4 h-4 text-indigo-500" />
-              Daily Rate: ₹{room.pricePerDay}/day
+              Daily Rate / Bed: ₹{room.pricePerDay}/day
             </span>
           </div>
 
@@ -93,7 +93,7 @@ export const RoomCard: React.FC<RoomCardProps> = ({ room, onSelectBooking }) => 
         {/* Pricing & Booking action */}
         <div className="pt-4 mt-4 border-t border-slate-100 flex items-center justify-between">
           <div>
-            <span className="text-xs text-slate-400 font-medium">Monthly Rent</span>
+            <span className="text-xs text-slate-400 font-medium">Monthly Rent / Bed</span>
             <div className="flex items-baseline gap-1">
               <span className="text-2xl font-extrabold text-indigo-600">
                 ₹{room.pricePerMonth.toLocaleString()}
@@ -105,11 +105,11 @@ export const RoomCard: React.FC<RoomCardProps> = ({ room, onSelectBooking }) => 
           <Button
             type="primary"
             size="large"
-            disabled={!isAvailable}
+            disabled={isUnderMaintenance}
             onClick={() => onSelectBooking(room)}
             className="rounded-xl font-bold bg-indigo-600 hover:bg-indigo-700 h-11 px-6 shadow-md shadow-indigo-100"
           >
-            {isAvailable ? 'Book This Room' : 'Currently Full'}
+            {isUnderMaintenance ? 'Unavailable' : 'Choose a Bed'}
           </Button>
         </div>
 

@@ -60,7 +60,7 @@ export const SuperAdminDashboardPage: React.FC = () => {
       setLoading(true);
       const [statsRes, hostelsRes, usersRes, bookingsRes, paymentsRes] = await Promise.all([
         dashboardApi.getSuperAdminStats(),
-        hostelApi.getAll({ limit: 100, status: 'all' }),
+        hostelApi.getAllForAdmin({ limit: 100 }),
         userApi.getAll({ limit: 100 }),
         bookingApi.getAll({ limit: 100 }),
         paymentApi.getHistory(),

@@ -89,6 +89,33 @@ export const getAllHostels = async (req, res, next) => {
   }
 };
 
+// @desc    Get all hostels for Super Admin review
+// @route   GET /api/hostels/admin/all
+// @access  Private (Super Admin)
+export const getHostelsForAdmin = async (req, res, next) => {
+  try {
+    const page = Math.max(Number(req.query.page) || 1, 1);
+    const limit = Math.min(Math.max(Number(req.query.limit) || 100, 1), 100);
+    const total = await Hostel.countDocuments();
+    const hostels = await Hostel.find()
+      .populate('adminId', 'name email phone avatar')
+      .sort({ createdAt: -1 })
+      .skip((page - 1) * limit)
+      .limit(limit);
+
+    res.status(200).json({
+      success: true,
+      count: hostels.length,
+      total,
+      totalPages: Math.ceil(total / limit),
+      currentPage: page,
+      hostels,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 // @desc    Get single hostel by ID
 // @route   GET /api/hostels/:id
 // @access  Public

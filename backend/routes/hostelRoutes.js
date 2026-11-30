@@ -1,6 +1,7 @@
 import express from 'express';
 import {
   getAllHostels,
+  getHostelsForAdmin,
   getHostelById,
   createHostel,
   updateHostel,
@@ -18,6 +19,7 @@ const router = express.Router();
 router.get('/', getAllHostels);
 
 // Protected routes (Specific routes must precede :id)
+router.get('/admin/all', protect, authorize('superadmin'), getHostelsForAdmin);
 router.get('/my/hostel', protect, authorize('hosteladmin'), getMyHostel);
 router.get('/:id', getHostelById);
 

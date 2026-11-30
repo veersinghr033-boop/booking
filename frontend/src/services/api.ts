@@ -58,6 +58,7 @@ export const authApi = {
 // Hostel Services
 export const hostelApi = {
   getAll: (params?: any) => api.get('/hostels', { params }),
+  getAllForAdmin: (params?: any) => api.get('/hostels/admin/all', { params }),
   getById: (id: string) => api.get(`/hostels/${id}`),
   getMyHostel: () => api.get('/hostels/my/hostel'),
   create: (data: any) => api.post('/hostels', data),

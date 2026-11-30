@@ -4,6 +4,7 @@ import Hostel from '../models/Hostel.js';
 import User from '../models/User.js';
 import Notification from '../models/Notification.js';
 import { generateBookingId } from '../utils/bookingIdGenerator.js';
+import { getOccupiedBedNumbers } from '../utils/bedAvailability.js';
 
 // @desc    Create a new booking
 // @route   POST /api/bookings
@@ -15,6 +16,8 @@ export const createBooking = async (req, res, next) => {
       roomId,
       checkInDate,
       checkOutDate,
+      bedNumbers,
+      bedNumber,
       studentDetails,
       notes,
     } = req.body;
@@ -55,7 +58,7 @@ export const createBooking = async (req, res, next) => {
       return res.status(400).json({ success: false, message: 'Room is currently under maintenance' });
     }
 
-    // Check availability: count overlapping active bookings
+    // Check availability for the selected bed across overlapping active bookings.
     const overlappingBookings = await Booking.find({
       roomId: room._id,
       status: { $in: ['Pending', 'Confirmed'] },
@@ -63,10 +66,48 @@ export const createBooking = async (req, res, next) => {
       checkOutDate: { $gt: checkIn },
     });
 
-    if (overlappingBookings.length >= room.capacity) {
+    const bookedBedNumbers = getOccupiedBedNumbers(overlappingBookings, room.capacity);
+    const bookedBedSet = new Set(bookedBedNumbers);
+    const availableBedNumbers = Array.from({ length: room.capacity }, (_, index) => index + 1)
+      .filter((number) => !bookedBedSet.has(number));
+    const hasBedSelection = Array.isArray(bedNumbers) || bedNumber !== undefined;
+    const requestedBedNumbers = Array.isArray(bedNumbers)
+      ? bedNumbers.map(Number)
+      : bedNumber === undefined || bedNumber === null || bedNumber === ''
+      ? []
+      : [Number(bedNumber)];
+
+    if (
+      hasBedSelection &&
+      (requestedBedNumbers.length === 0 ||
+        requestedBedNumbers.some(
+          (number) => !Number.isInteger(number) || number < 1 || number > room.capacity
+        ) ||
+        new Set(requestedBedNumbers).size !== requestedBedNumbers.length)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: `Select unique bed numbers between 1 and ${room.capacity}`,
+      });
+    }
+
+    if (availableBedNumbers.length === 0) {
       return res.status(400).json({
         success: false,
         message: 'Sorry! No beds are available in this room for the selected date range.',
+      });
+    }
+
+    const assignedBedNumbers = hasBedSelection
+      ? requestedBedNumbers
+      : [availableBedNumbers[0]];
+    const unavailableBedNumbers = assignedBedNumbers.filter(
+      (number) => !availableBedNumbers.includes(number)
+    );
+    if (unavailableBedNumbers.length > 0) {
+      return res.status(409).json({
+        success: false,
+        message: `Bed${unavailableBedNumbers.length === 1 ? '' : 's'} ${unavailableBedNumbers.join(', ')} already booked for those dates. Please choose available beds.`,
       });
     }
 
@@ -74,15 +115,16 @@ export const createBooking = async (req, res, next) => {
     const diffTime = Math.abs(checkOut.getTime() - checkIn.getTime());
     const totalDays = Math.max(1, Math.ceil(diffTime / (1000 * 60 * 60 * 24)));
 
-    let totalAmount = 0;
+    let pricePerBed = 0;
     if (totalDays >= 30) {
       // Monthly calculation with prorated remainder
       const months = Math.floor(totalDays / 30);
       const remDays = totalDays % 30;
-      totalAmount = (months * room.pricePerMonth) + (remDays * room.pricePerDay);
+      pricePerBed = (months * room.pricePerMonth) + (remDays * room.pricePerDay);
     } else {
-      totalAmount = totalDays * room.pricePerDay;
+      pricePerBed = totalDays * room.pricePerDay;
     }
+    const totalAmount = pricePerBed * assignedBedNumbers.length;
 
     // Prepare student info
     const finalStudentDetails = {
@@ -101,6 +143,8 @@ export const createBooking = async (req, res, next) => {
       studentId: req.user._id,
       hostelId,
       roomId,
+      bedNumber: assignedBedNumbers[0],
+      bedNumbers: assignedBedNumbers,
       checkInDate: checkIn,
       checkOutDate: checkOut,
       totalDays,
@@ -117,7 +161,7 @@ export const createBooking = async (req, res, next) => {
       await Notification.create({
         recipientId: hostel.adminId,
         title: 'New Booking Request',
-        message: `New booking request #${bookingId} received for Room ${room.roomNumber} from ${finalStudentDetails.name}.`,
+        message: `New booking request #${bookingId} for Bed${assignedBedNumbers.length === 1 ? '' : 's'} ${assignedBedNumbers.join(', ')} in Room ${room.roomNumber}, received from ${finalStudentDetails.name}.`,
         type: 'booking',
         link: `/hostel-admin/bookings`,
       });
@@ -127,7 +171,7 @@ export const createBooking = async (req, res, next) => {
     await Notification.create({
       recipientId: req.user._id,
       title: 'Booking Request Submitted',
-      message: `Your booking request #${bookingId} at ${hostel?.name || 'Hostel'} has been submitted and is pending confirmation.`,
+      message: `Your booking request #${bookingId} for Bed${assignedBedNumbers.length === 1 ? '' : 's'} ${assignedBedNumbers.join(', ')} at ${hostel?.name || 'Hostel'} has been submitted and is pending confirmation.`,
       type: 'booking',
       link: `/student/bookings`,
     });

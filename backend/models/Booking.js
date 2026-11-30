@@ -26,6 +26,15 @@ const bookingSchema = new mongoose.Schema(
       required: true,
       index: true,
     },
+    bedNumber: {
+      type: Number,
+      min: 1,
+      default: null,
+    },
+    bedNumbers: {
+      type: [Number],
+      default: [],
+    },
     checkInDate: {
       type: Date,
       required: [true, 'Please provide check-in date'],

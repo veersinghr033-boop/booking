@@ -114,7 +114,6 @@ const startServer = async () => {
   try {
     await connectDB();
     await seedData(true);
-    isDbConnected = true;
     app.listen(PORT, () => {
       console.log(`🚀 Hostel Booking API Server running on port ${PORT} [${process.env.NODE_ENV || 'development'}]`);
       console.log(`🌐 Health check available at http://localhost:${PORT}/api/health`);

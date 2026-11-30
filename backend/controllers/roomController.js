@@ -2,6 +2,7 @@ import Room from '../models/Room.js';
 import Hostel from '../models/Hostel.js';
 import Booking from '../models/Booking.js';
 import { processUploadedFile } from '../middleware/uploadMiddleware.js';
+import { getOccupiedBedNumbers } from '../utils/bedAvailability.js';
 
 // @desc    Get rooms by hostel ID
 // @route   GET /api/rooms/hostel/:hostelId
@@ -79,6 +80,11 @@ export const checkRoomAvailability = async (req, res, next) => {
       return res.status(200).json({
         success: true,
         available: false,
+        capacity: room.capacity,
+        occupiedBeds: room.capacity,
+        remainingBeds: 0,
+        bookedBedNumbers: Array.from({ length: room.capacity }, (_, index) => index + 1),
+        availableBedNumbers: [],
         message: 'This room is currently under maintenance',
       });
     }
@@ -96,10 +102,13 @@ export const checkRoomAvailability = async (req, res, next) => {
       ],
     });
 
-    // Check capacity: each booking takes 1 bed
-    const activeBedsOccupied = overlappingBookings.length;
-    const isAvailable = activeBedsOccupied < room.capacity;
-    const remainingBeds = Math.max(0, room.capacity - activeBedsOccupied);
+    const bookedBedNumbers = getOccupiedBedNumbers(overlappingBookings, room.capacity);
+    const bookedBedSet = new Set(bookedBedNumbers);
+    const availableBedNumbers = Array.from({ length: room.capacity }, (_, index) => index + 1)
+      .filter((bedNumber) => !bookedBedSet.has(bedNumber));
+    const activeBedsOccupied = bookedBedNumbers.length;
+    const remainingBeds = availableBedNumbers.length;
+    const isAvailable = remainingBeds > 0;
 
     res.status(200).json({
       success: true,
@@ -107,6 +116,8 @@ export const checkRoomAvailability = async (req, res, next) => {
       capacity: room.capacity,
       occupiedBeds: activeBedsOccupied,
       remainingBeds,
+      bookedBedNumbers,
+      availableBedNumbers,
       overlappingCount: activeBedsOccupied,
       message: isAvailable 
         ? `${remainingBeds} bed(s) available for the chosen dates`

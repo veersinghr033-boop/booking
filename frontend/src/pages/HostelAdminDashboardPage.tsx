@@ -33,6 +33,7 @@ import {
   Popconfirm,
   Spin,
   Empty,
+  Alert,
 } from 'antd';
 import dayjs from 'dayjs';
 
@@ -55,6 +56,8 @@ export const HostelAdminDashboardPage: React.FC = () => {
   const [hostelModalOpen, setHostelModalOpen] = useState<boolean>(false);
   const [hostelForm] = Form.useForm();
   const [savingHostel, setSavingHostel] = useState<boolean>(false);
+  const [registrationForm] = Form.useForm();
+  const [submittingRegistration, setSubmittingRegistration] = useState<boolean>(false);
 
   // Reject booking modal
   const [rejectModalOpen, setRejectModalOpen] = useState<boolean>(false);
@@ -223,6 +226,27 @@ export const HostelAdminDashboardPage: React.FC = () => {
     }
   };
 
+  const handleRegisterHostel = async (values: any) => {
+    try {
+      setSubmittingRegistration(true);
+      const res = await hostelApi.create({
+        ...values,
+        contactPhone: values.contactPhone || user?.phone,
+        contactEmail: values.contactEmail || user?.email,
+      });
+
+      if (res.data.success) {
+        setHostel(res.data.hostel);
+        message.success('Hostel registration submitted for Super Admin approval');
+        fetchHostelAdminData();
+      }
+    } catch (err: any) {
+      message.error(err.response?.data?.message || 'Failed to submit hostel registration');
+    } finally {
+      setSubmittingRegistration(false);
+    }
+  };
+
   const getStatusTag = (status: string) => {
     switch (status) {
       case 'Confirmed':
@@ -244,6 +268,111 @@ export const HostelAdminDashboardPage: React.FC = () => {
     return (
       <div className="min-h-[70vh] flex items-center justify-center">
         <Spin size="large" />
+      </div>
+    );
+  }
+
+  if (!hostel) {
+    return (
+      <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+        <div className="bg-white p-6 sm:p-8 rounded-3xl border border-slate-200 shadow-sm">
+          <div className="flex items-center gap-3 mb-2">
+            <Building2 className="w-6 h-6 text-indigo-600" />
+            <h1 className="text-2xl font-black text-slate-900">Register Your Hostel</h1>
+          </div>
+          <p className="text-sm text-slate-600 mb-5">
+            Enter your hostel details. They will be saved as a pending request and published after Super Admin approval.
+          </p>
+          <Alert
+            type="info"
+            showIcon
+            message="Approval required"
+            description="Your hostel will not appear in public listings until it is approved."
+            className="mb-6"
+          />
+
+          <Form
+            form={registrationForm}
+            layout="vertical"
+            onFinish={handleRegisterHostel}
+            initialValues={{ genderType: 'coed', startingPrice: 5000 }}
+          >
+            <Form.Item
+              label="Hostel Name"
+              name="name"
+              rules={[{ required: true, message: 'Please enter the hostel name' }]}
+            >
+              <Input placeholder="e.g. Green Valley Hostel" />
+            </Form.Item>
+            <Form.Item
+              label="Description"
+              name="description"
+              rules={[{ required: true, message: 'Please describe your hostel' }]}
+            >
+              <Input.TextArea rows={4} placeholder="Describe the facilities and accommodation" />
+            </Form.Item>
+            <Form.Item
+              label="Street Address"
+              name="address"
+              rules={[{ required: true, message: 'Please enter the hostel address' }]}
+            >
+              <Input />
+            </Form.Item>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <Form.Item
+                label="City"
+                name="city"
+                rules={[{ required: true, message: 'Please enter the city' }]}
+              >
+                <Input />
+              </Form.Item>
+              <Form.Item
+                label="State"
+                name="state"
+                rules={[{ required: true, message: 'Please enter the state' }]}
+              >
+                <Input />
+              </Form.Item>
+              <Form.Item
+                label="Pincode"
+                name="pincode"
+                rules={[{ required: true, message: 'Please enter the pincode' }]}
+              >
+                <Input />
+              </Form.Item>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <Form.Item label="Hostel Type" name="genderType">
+                <Select
+                  options={[
+                    { value: 'boys', label: 'Boys' },
+                    { value: 'girls', label: 'Girls' },
+                    { value: 'coed', label: 'Co-ed' },
+                  ]}
+                />
+              </Form.Item>
+              <Form.Item label="Starting Monthly Price (₹)" name="startingPrice">
+                <Input type="number" min={0} />
+              </Form.Item>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <Form.Item label="Contact Phone" name="contactPhone">
+                <Input placeholder={user?.phone || 'Phone number'} />
+              </Form.Item>
+              <Form.Item label="Contact Email" name="contactEmail">
+                <Input type="email" placeholder={user?.email || 'Email address'} />
+              </Form.Item>
+            </div>
+            <Button
+              type="primary"
+              htmlType="submit"
+              loading={submittingRegistration}
+              className="rounded-xl bg-indigo-600 font-bold"
+            >
+              Submit for Approval
+            </Button>
+          </Form>
+        </div>
       </div>
     );
   }
@@ -404,6 +533,11 @@ export const HostelAdminDashboardPage: React.FC = () => {
                               </td>
                               <td className="py-3 px-3 font-medium text-slate-800">
                                 Room {b.roomId?.roomNumber || 'N/A'} ({b.roomId?.roomType})
+                                {b.bedNumbers?.length
+                                  ? ` · Beds ${b.bedNumbers.join(', ')}`
+                                  : b.bedNumber
+                                  ? ` · Bed ${b.bedNumber}`
+                                  : ''}
                               </td>
                               <td className="py-3 px-3 text-slate-600">
                                 {dayjs(b.checkInDate).format('DD MMM')} to {dayjs(b.checkOutDate).format('DD MMM YYYY')} ({b.totalDays}d)
@@ -609,14 +743,14 @@ export const HostelAdminDashboardPage: React.FC = () => {
           <div className="grid grid-cols-2 gap-3">
             <Form.Item
               name="pricePerMonth"
-              label="Price Per Month (₹)"
+              label="Price Per Month per Bed (₹)"
               rules={[{ required: true }]}
             >
               <InputNumber min={1000} step={500} className="w-full" />
             </Form.Item>
             <Form.Item
               name="pricePerDay"
-              label="Price Per Day (₹)"
+              label="Price Per Day per Bed (₹)"
               rules={[{ required: true }]}
             >
               <InputNumber min={50} step={50} className="w-full" />

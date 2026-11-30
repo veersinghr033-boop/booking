@@ -238,7 +238,14 @@ export const StudentDashboardPage: React.FC = () => {
                               {b.hostelId?.city}
                             </span>
                             <span>·</span>
-                            <span>Room: {b.roomId?.roomNumber || 'Assigned'} ({b.roomId?.roomType})</span>
+                            <span>
+                              Room: {b.roomId?.roomNumber || 'Assigned'} ({b.roomId?.roomType})
+                              {b.bedNumbers?.length
+                                ? ` · Beds ${b.bedNumbers.join(', ')}`
+                                : b.bedNumber
+                                ? ` · Bed ${b.bedNumber}`
+                                : ''}
+                            </span>
                             <span>·</span>
                             <span className="flex items-center gap-1">
                               <Calendar className="w-3.5 h-3.5 text-slate-400" />

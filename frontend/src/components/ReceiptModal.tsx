@@ -120,6 +120,11 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
               <tr>
                 <td className="py-3 font-semibold text-slate-800">
                   Room Accommodation {booking.roomId?.roomNumber ? `(Room ${booking.roomId.roomNumber})` : ''}
+                  {booking.bedNumbers?.length
+                    ? ` · Beds ${booking.bedNumbers.join(', ')}`
+                    : booking.bedNumber
+                    ? ` · Bed ${booking.bedNumber}`
+                    : ''}
                   <span className="block text-[11px] text-slate-500 font-normal">
                     Booking #{booking.bookingId}
                   </span>

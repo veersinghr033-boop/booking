@@ -82,6 +82,8 @@ export interface Booking {
   studentId: string | User;
   hostelId: Hostel;
   roomId: Room;
+  bedNumber?: number | null;
+  bedNumbers?: number[];
   checkInDate: string;
   checkOutDate: string;
   totalDays: number;

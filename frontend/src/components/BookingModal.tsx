@@ -35,7 +35,10 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     available: boolean;
     remainingBeds?: number;
     message?: string;
+    bookedBedNumbers?: number[];
+    availableBedNumbers?: number[];
   } | null>(null);
+  const [selectedBedNumbers, setSelectedBedNumbers] = useState<number[]>([]);
 
   const [studentName, setStudentName] = useState('');
   const [studentEmail, setStudentEmail] = useState('');
@@ -66,11 +69,13 @@ export const BookingModal: React.FC<BookingModalProps> = ({
             checkOutDate: dateRange[1].toISOString(),
           });
           setAvailabilityStatus(res.data);
+          setSelectedBedNumbers([]);
         } catch (err: any) {
           setAvailabilityStatus({
             available: false,
             message: err.response?.data?.message || 'Error checking availability',
           });
+          setSelectedBedNumbers([]);
         } finally {
           setCheckingAvailability(false);
         }
@@ -94,6 +99,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   } else {
     calculatedPrice = totalDays * room.pricePerDay;
   }
+  calculatedPrice *= selectedBedNumbers.length;
 
   const handleSubmitBooking = async () => {
     if (!isAuthenticated) {
@@ -116,11 +122,17 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       return;
     }
 
+    if (selectedBedNumbers.length === 0) {
+      message.warning('Please select at least one available bed');
+      return;
+    }
+
     try {
       setSubmitting(true);
       const payload = {
         hostelId: hostel._id,
         roomId: room._id,
+        bedNumbers: selectedBedNumbers,
         checkInDate: dateRange[0].toISOString(),
         checkOutDate: dateRange[1].toISOString(),
         studentDetails: {
@@ -160,7 +172,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
         <div className="flex items-start justify-between pb-4 border-b border-slate-100">
           <div>
             <span className="text-xs font-bold uppercase tracking-wider text-indigo-600">
-              Hostel Booking Form
+              Select Your Beds
             </span>
             <h3 className="text-xl font-bold text-slate-900 mt-0.5">{hostel.name}</h3>
             <p className="text-xs text-slate-500">
@@ -168,7 +180,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
             </p>
           </div>
           <div className="text-right">
-            <span className="text-xs text-slate-400 block font-medium">Standard Rent</span>
+            <span className="text-xs text-slate-400 block font-medium">Rent per Bed</span>
             <span className="text-lg font-black text-indigo-600">₹{room.pricePerMonth.toLocaleString()}</span>
             <span className="text-xs text-slate-400">/mo</span>
           </div>
@@ -176,6 +188,16 @@ export const BookingModal: React.FC<BookingModalProps> = ({
 
         {/* Date Selection */}
         <div className="py-4 space-y-4">
+          <Alert
+            type="info"
+            showIcon
+            message={
+              selectedBedNumbers.length > 0
+                ? `This request reserves ${selectedBedNumbers.length} bed${selectedBedNumbers.length === 1 ? '' : 's'} in Room ${room.roomNumber}`
+                : `Select one or more beds in Room ${room.roomNumber}`
+            }
+            description={`This room has ${room.capacity} beds. Available beds are checked for your selected dates.`}
+          />
           <div>
             <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">
               Select Stay Duration (Check-in & Check-out)
@@ -184,7 +206,10 @@ export const BookingModal: React.FC<BookingModalProps> = ({
               className="w-full rounded-xl py-2 px-3 border-slate-300"
               value={dateRange}
               disabledDate={(current) => current && current < dayjs().startOf('day')}
-              onChange={(dates) => setDateRange(dates as [Dayjs, Dayjs])}
+              onChange={(dates) => {
+                setSelectedBedNumbers([]);
+                setDateRange(dates as [Dayjs, Dayjs]);
+              }}
               format="DD MMM YYYY"
             />
           </div>
@@ -198,7 +223,10 @@ export const BookingModal: React.FC<BookingModalProps> = ({
             availabilityStatus.available ? (
               <div className="flex items-center gap-2 p-3 bg-emerald-50 text-emerald-800 rounded-xl border border-emerald-200 text-xs font-medium">
                 <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                <span>{availabilityStatus.message || 'Room is available for the selected dates!'}</span>
+                <span>
+                  {availabilityStatus.remainingBeds} empty bed
+                  {availabilityStatus.remainingBeds === 1 ? '' : 's'} available in this room for your selected dates.
+                </span>
               </div>
             ) : (
               <div className="flex items-center gap-2 p-3 bg-rose-50 text-rose-800 rounded-xl border border-rose-200 text-xs font-medium">
@@ -207,6 +235,60 @@ export const BookingModal: React.FC<BookingModalProps> = ({
               </div>
             )
           ) : null}
+
+          {availabilityStatus?.bookedBedNumbers && availabilityStatus.availableBedNumbers && (
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <h5 className="text-xs font-bold uppercase tracking-wider text-slate-700">
+                  Select Bed(s)
+                </h5>
+                <div className="flex gap-3 text-[11px] text-slate-600">
+                  <span className="flex items-center gap-1">
+                    <span className="w-3 h-3 rounded-sm bg-emerald-500" /> Available
+                  </span>
+                  <span className="flex items-center gap-1">
+                    <span className="w-3 h-3 rounded-sm bg-rose-500" /> Booked
+                  </span>
+                </div>
+              </div>
+              <div className="grid grid-cols-4 sm:grid-cols-5 gap-2">
+                {Array.from({ length: room.capacity }, (_, index) => index + 1).map((bedNumber) => {
+                  const isBooked = availabilityStatus.bookedBedNumbers?.includes(bedNumber) ?? false;
+                  const isAvailable = availabilityStatus.availableBedNumbers?.includes(bedNumber) ?? false;
+                  const isSelected = selectedBedNumbers.includes(bedNumber);
+
+                  return (
+                    <button
+                      key={bedNumber}
+                      type="button"
+                      disabled={!isAvailable || checkingAvailability}
+                      aria-pressed={isSelected}
+                      aria-label={`Bed ${bedNumber}${isBooked ? ', booked' : isSelected ? ', selected' : ', available'}`}
+                      onClick={() =>
+                        setSelectedBedNumbers((current) =>
+                          current.includes(bedNumber)
+                            ? current.filter((number) => number !== bedNumber)
+                            : [...current, bedNumber].sort((a, b) => a - b)
+                        )
+                      }
+                      className={`rounded-lg border px-3 py-2 text-sm font-bold transition-colors ${
+                        isSelected
+                          ? 'border-indigo-700 bg-indigo-600 text-white'
+                          : isBooked
+                          ? 'border-rose-300 bg-rose-100 text-rose-700 cursor-not-allowed'
+                          : 'border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                      }`}
+                    >
+                      Bed {bedNumber}
+                      <span className="block text-[10px] font-medium">
+                        {isSelected ? 'Selected' : isBooked ? 'Booked' : 'Available'}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {/* Student Info Inputs */}
           <div className="bg-slate-50 p-4 rounded-xl border border-slate-100 space-y-3">
@@ -281,8 +363,14 @@ export const BookingModal: React.FC<BookingModalProps> = ({
               <span className="font-semibold text-slate-800">{totalDays} Nights / Days</span>
             </div>
             <div className="flex justify-between text-xs text-slate-600">
-              <span>Daily Rate Equivalent</span>
+              <span>Daily Rate per Bed</span>
               <span className="font-semibold text-slate-800">₹{room.pricePerDay} / day</span>
+            </div>
+            <div className="flex justify-between text-xs text-slate-600">
+              <span>Selected Beds</span>
+              <span className="font-semibold text-slate-800">
+                {selectedBedNumbers.length > 0 ? selectedBedNumbers.join(', ') : 'None'}
+              </span>
             </div>
             <div className="flex justify-between text-xs text-slate-600">
               <span>Security Deposit & Amenities</span>
@@ -305,11 +393,17 @@ export const BookingModal: React.FC<BookingModalProps> = ({
             type="primary"
             size="large"
             loading={submitting}
-            disabled={availabilityStatus ? !availabilityStatus.available : false}
+            disabled={
+              checkingAvailability ||
+              !availabilityStatus?.available ||
+              selectedBedNumbers.length === 0
+            }
             onClick={handleSubmitBooking}
             className="rounded-xl bg-indigo-600 hover:bg-indigo-700 font-bold px-6 shadow-md shadow-indigo-100 flex items-center gap-2"
           >
-            <span>Proceed to Confirmation & Payment</span>
+            <span>
+              Request {selectedBedNumbers.length} Bed{selectedBedNumbers.length === 1 ? '' : 's'}
+            </span>
             <ArrowRight className="w-4 h-4" />
           </Button>
         </div>
