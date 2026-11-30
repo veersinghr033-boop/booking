@@ -10,8 +10,17 @@ try {
 }
 
 let memoryServer = null;
+let cachedPromise = null;
 
 export const connectDB = async () => {
+  if (mongoose.connection.readyState === 1) {
+    return mongoose.connection;
+  }
+
+  if (cachedPromise) {
+    return cachedPromise;
+  }
+
   const mongoUri = process.env.MONGO_URI;
 
   // Check if real Atlas / external URI is provided
@@ -23,12 +32,14 @@ export const connectDB = async () => {
   if (isAtlasOrExternal) {
     try {
       console.log('🔄 Connecting to MongoDB Atlas...');
-      const conn = await mongoose.connect(mongoUri, {
+      cachedPromise = mongoose.connect(mongoUri, {
         serverSelectionTimeoutMS: 5000,
       });
+      const conn = await cachedPromise;
       console.log(`✅ MongoDB Atlas Connected: ${conn.connection.host}`);
       return conn;
     } catch (atlasError) {
+      cachedPromise = null;
       console.warn(`⚠️ Could not connect to configured MongoDB Atlas (${atlasError.message}).`);
       console.log('🔄 Falling back to embedded in-memory MongoDB database for development...');
     }
@@ -42,11 +53,13 @@ export const connectDB = async () => {
       }
     });
     const memoryUri = memoryServer.getUri();
-    const conn = await mongoose.connect(memoryUri);
+    cachedPromise = mongoose.connect(memoryUri);
+    const conn = await cachedPromise;
     console.log(`✅ MongoDB In-Memory Server Connected: ${memoryUri}`);
     console.log(`💡 Note: To use MongoDB Atlas, set MONGO_URI in backend/.env with your cluster credentials.`);
     return conn;
   } catch (memError) {
+    cachedPromise = null;
     console.error('❌ Failed to connect to MongoDB:', memError.message);
     process.exit(1);
   }

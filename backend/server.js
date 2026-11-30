@@ -35,6 +35,7 @@ const allowedOrigins = [
   'http://localhost:5174',
   'http://localhost:3000',
   'https://booking-murex-three.vercel.app',
+  'https://frontend-six-alpha-ql6dtf32br.vercel.app',
   process.env.CLIENT_URL,
 ].filter(Boolean);
 
@@ -79,6 +80,18 @@ app.get('/api/health', (req, res) => {
   });
 });
 
+// Ensure database connection in serverless or standalone environment
+app.use(async (req, res, next) => {
+  if (req.path.startsWith('/api')) {
+    try {
+      await connectDB();
+    } catch (e) {
+      console.warn('DB connect error in middleware:', e.message);
+    }
+  }
+  next();
+});
+
 // API Routes
 app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);
@@ -89,21 +102,6 @@ app.use('/api/payments', paymentRoutes);
 app.use('/api/reviews', reviewRoutes);
 app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/notifications', notificationRoutes);
-
-// Ensure database connection in serverless or standalone environment
-let isDbConnected = false;
-app.use(async (req, res, next) => {
-  if (!isDbConnected && req.path.startsWith('/api')) {
-    try {
-      await connectDB();
-      await seedData(true);
-      isDbConnected = true;
-    } catch (e) {
-      console.warn('DB connect error in middleware:', e.message);
-    }
-  }
-  next();
-});
 
 // Error Middleware
 app.use(notFound);
