@@ -90,17 +90,33 @@ app.use('/api/reviews', reviewRoutes);
 app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/notifications', notificationRoutes);
 
+// Ensure database connection in serverless or standalone environment
+let isDbConnected = false;
+app.use(async (req, res, next) => {
+  if (!isDbConnected && req.path.startsWith('/api')) {
+    try {
+      await connectDB();
+      await seedData(true);
+      isDbConnected = true;
+    } catch (e) {
+      console.warn('DB connect error in middleware:', e.message);
+    }
+  }
+  next();
+});
+
 // Error Middleware
 app.use(notFound);
 app.use(errorHandler);
 
 const PORT = process.env.PORT || 5000;
 
-// Start Server
+// Start Server (only if not running inside Vercel serverless)
 const startServer = async () => {
   try {
     await connectDB();
     await seedData(true);
+    isDbConnected = true;
     app.listen(PORT, () => {
       console.log(`🚀 Hostel Booking API Server running on port ${PORT} [${process.env.NODE_ENV || 'development'}]`);
       console.log(`🌐 Health check available at http://localhost:${PORT}/api/health`);
@@ -111,6 +127,8 @@ const startServer = async () => {
   }
 };
 
-startServer();
+if (!process.env.VERCEL) {
+  startServer();
+}
 
 export default app;
