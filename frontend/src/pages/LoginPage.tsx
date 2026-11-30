@@ -53,7 +53,7 @@ export const LoginPage: React.FC = () => {
   return (
     <div className="min-h-[85vh] flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8 bg-slate-50">
       <div className="max-w-md w-full space-y-6">
-        
+
         {/* Brand Header */}
         <div className="text-center">
           <Link to="/" className="inline-flex items-center gap-2 mb-3">
@@ -67,7 +67,7 @@ export const LoginPage: React.FC = () => {
         </div>
 
         {/* Demo Accounts Helper Card */}
-        <div className="bg-indigo-50/70 p-4 rounded-2xl border border-indigo-100 text-xs space-y-2.5">
+        {/* <div className="bg-indigo-50/70 p-4 rounded-2xl border border-indigo-100 text-xs space-y-2.5">
           <div className="flex items-center justify-between">
             <span className="font-bold text-indigo-900 flex items-center gap-1.5 uppercase tracking-wider text-[11px]">
               <Sparkles className="w-3.5 h-3.5 text-indigo-600" />
@@ -97,7 +97,7 @@ export const LoginPage: React.FC = () => {
               🎓 Student
             </button>
           </div>
-        </div>
+        </div> */}
 
         {/* Main Card */}
         <div className="bg-white p-8 rounded-3xl border border-slate-200 shadow-xl shadow-slate-200/50">
