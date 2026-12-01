@@ -96,23 +96,23 @@ export const ProfilePage: React.FC = () => {
       </div>
 
       {/* User Info Overview Card */}
-      <div className="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm flex items-center justify-between">
-        <div className="flex items-center gap-4">
-          <Avatar size={64} src={user?.avatar} className="bg-indigo-600 text-white font-bold text-xl">
-            {user?.name.charAt(0)}
+      <div className="bg-white p-5 sm:p-6 rounded-3xl border border-slate-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex items-center gap-4 min-w-0">
+          <Avatar size={64} src={user?.avatar} className="bg-indigo-600 text-white font-bold text-xl shrink-0">
+            {user?.name?.charAt(0)}
           </Avatar>
-          <div>
-            <div className="flex items-center gap-2">
-              <h3 className="text-xl font-bold text-slate-900">{user?.name}</h3>
-              <Tag color="purple" className="font-bold text-xs uppercase">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="text-xl font-bold text-slate-900 break-words">{user?.name}</h3>
+              <Tag color="purple" className="font-bold text-xs uppercase m-0">
                 {user?.role}
               </Tag>
             </div>
-            <p className="text-xs text-slate-500 mt-0.5">{user?.email}</p>
+            <p className="text-xs text-slate-500 mt-0.5 break-all">{user?.email}</p>
           </div>
         </div>
 
-        <div className="text-right text-xs text-slate-400">
+        <div className="text-left sm:text-right text-xs text-slate-400 shrink-0">
           <span>Status: </span>
           <span className="font-bold text-emerald-600">Active</span>
         </div>

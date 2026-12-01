@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { dashboardApi, hostelApi, userApi, bookingApi, paymentApi } from '../services/api';
 import { Hostel, User, Booking, Payment } from '../types';
+import { StatCard } from '../components/StatCard';
 import {
   ShieldCheck,
   Building2,
@@ -191,7 +192,7 @@ export const SuperAdminDashboardPage: React.FC = () => {
       {/* Super Admin Banner */}
       <div className="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 rounded-3xl p-6 sm:p-8 text-white shadow-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6 border border-slate-800">
         <div>
-          <div className="flex items-center gap-2 mb-2">
+          <div className="flex flex-wrap items-center gap-2 mb-2">
             <span className="px-3 py-1 rounded-full bg-amber-500/20 text-amber-300 text-xs font-bold uppercase tracking-wider flex items-center gap-1.5">
               <ShieldCheck className="w-3.5 h-3.5" /> Super Administrator Portal
             </span>
@@ -216,72 +217,44 @@ export const SuperAdminDashboardPage: React.FC = () => {
       </div>
 
       {/* KPI Stats Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
-        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center font-bold">
-              <Building2 className="w-5 h-5" />
-            </div>
-            <div>
-              <span className="text-xs text-slate-400 block font-medium">Total Hostels</span>
-              <span className="text-xl font-black text-slate-800">{stats?.hostels?.total || hostels.length}</span>
-            </div>
-          </div>
-        </div>
-
-        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center font-bold">
-              <Clock className="w-5 h-5" />
-            </div>
-            <div>
-              <span className="text-xs text-slate-400 block font-medium">Pending Approvals</span>
-              <span className="text-xl font-black text-amber-600">{pendingHostels.length}</span>
-            </div>
-          </div>
-        </div>
-
-        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center font-bold">
-              <Users className="w-5 h-5" />
-            </div>
-            <div>
-              <span className="text-xs text-slate-400 block font-medium">Students Registered</span>
-              <span className="text-xl font-black text-slate-800">{stats?.users?.students || 0}</span>
-            </div>
-          </div>
-        </div>
-
-        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold">
-              <Calendar className="w-5 h-5" />
-            </div>
-            <div>
-              <span className="text-xs text-slate-400 block font-medium">Total Bookings</span>
-              <span className="text-xl font-black text-slate-800">{stats?.bookings?.total || bookings.length}</span>
-            </div>
-          </div>
-        </div>
-
-        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm col-span-2 md:col-span-1">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-violet-50 text-violet-600 flex items-center justify-center font-bold">
-              <DollarSign className="w-5 h-5" />
-            </div>
-            <div>
-              <span className="text-xs text-slate-400 block font-medium">Platform Volume</span>
-              <span className="text-xl font-black text-indigo-700">
-                ₹{(stats?.revenue?.total || 0).toLocaleString()}
-              </span>
-            </div>
-          </div>
-        </div>
+      <div className="grid grid-cols-2 md:grid-cols-5 gap-3 sm:gap-4">
+        <StatCard
+          icon={<Building2 className="w-5 h-5" />}
+          label="Total Hostels"
+          value={stats?.hostels?.total || hostels.length}
+          iconClassName="bg-indigo-50 text-indigo-600"
+        />
+        <StatCard
+          icon={<Clock className="w-5 h-5" />}
+          label="Pending Approvals"
+          value={pendingHostels.length}
+          iconClassName="bg-amber-50 text-amber-600"
+          valueClassName="text-amber-600"
+        />
+        <StatCard
+          icon={<Users className="w-5 h-5" />}
+          label="Students Registered"
+          value={stats?.users?.students || 0}
+          iconClassName="bg-blue-50 text-blue-600"
+        />
+        <StatCard
+          icon={<Calendar className="w-5 h-5" />}
+          label="Total Bookings"
+          value={stats?.bookings?.total || bookings.length}
+          iconClassName="bg-emerald-50 text-emerald-600"
+        />
+        <StatCard
+          icon={<DollarSign className="w-5 h-5" />}
+          label="Platform Volume"
+          value={`₹${(stats?.revenue?.total || 0).toLocaleString()}`}
+          iconClassName="bg-violet-50 text-violet-600"
+          valueClassName="text-indigo-700"
+          className="col-span-2 md:col-span-1"
+        />
       </div>
 
       {/* Main Tabs */}
-      <div className="bg-white p-6 sm:p-8 rounded-3xl border border-slate-200 shadow-sm">
+      <div className="bg-white p-4 sm:p-8 rounded-3xl border border-slate-200 shadow-sm">
         <Tabs
           defaultActiveKey="approvals"
           items={[
@@ -310,17 +283,17 @@ export const SuperAdminDashboardPage: React.FC = () => {
                       {pendingHostels.map((h) => (
                         <div
                           key={h._id}
-                          className="p-5 rounded-2xl border border-amber-200 bg-amber-50/30 flex flex-col md:flex-row items-start md:items-center justify-between gap-5"
+                          className="p-4 sm:p-5 rounded-2xl border border-amber-200 bg-amber-50/30 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 md:gap-5"
                         >
-                          <div className="space-y-1">
-                            <div className="flex items-center gap-2">
+                          <div className="w-full min-w-0 md:flex-1 space-y-1">
+                            <div className="flex flex-wrap items-center gap-2">
                               <Tag color="orange" className="font-bold">PENDING APPROVAL</Tag>
                               <span className="text-xs font-semibold text-slate-500">
                                 {h.genderType.toUpperCase()} Living
                               </span>
                             </div>
-                            <h4 className="text-lg font-bold text-slate-900">{h.name}</h4>
-                            <p className="text-xs text-slate-600">
+                            <h4 className="text-lg font-bold text-slate-900 break-words">{h.name}</h4>
+                            <p className="text-xs text-slate-600 break-words">
                               {h.address}, {h.city}, {h.state} - {h.pincode}
                             </p>
                             <p className="text-xs text-slate-500 line-clamp-1 max-w-xl">
@@ -328,7 +301,7 @@ export const SuperAdminDashboardPage: React.FC = () => {
                             </p>
                           </div>
 
-                          <div className="flex items-center gap-2.5">
+                          <div className="flex flex-wrap items-center gap-2.5 w-full md:w-auto shrink-0">
                             <Button
                               type="primary"
                               onClick={() => handleHostelStatus(h._id, 'approved')}
@@ -360,7 +333,7 @@ export const SuperAdminDashboardPage: React.FC = () => {
               children: (
                 <div className="space-y-4 pt-2">
                   <div className="overflow-x-auto rounded-xl border border-slate-200">
-                    <table className="w-full min-w-[1100px] table-fixed text-left text-sm">
+                    <table className="responsive-data-table w-full min-w-[1100px] table-fixed text-left text-sm">
                       <thead className="bg-slate-50">
                         <tr className="border-b border-slate-200 text-slate-500 text-[11px] font-bold uppercase tracking-wider">
                         <th className="w-[18%] py-3 px-3">Hostel Name</th>
@@ -377,17 +350,17 @@ export const SuperAdminDashboardPage: React.FC = () => {
                         .slice((hostelsPage - 1) * TABLE_PAGE_SIZE, hostelsPage * TABLE_PAGE_SIZE)
                         .map((h) => (
                         <tr key={h._id} className="align-middle transition-colors hover:bg-indigo-50/40">
-                          <td className="py-4 px-3 font-bold text-slate-900">{h.name}</td>
-                          <td className="py-4 px-3 text-slate-600">{h.city}, {h.state}</td>
-                          <td className="py-4 px-3 capitalize">{h.genderType}</td>
-                          <td className="py-4 px-3">
+                          <td data-label="Hostel Name" className="py-4 px-3 font-bold text-slate-900">{h.name}</td>
+                          <td data-label="Location" className="py-4 px-3 text-slate-600">{h.city}, {h.state}</td>
+                          <td data-label="Gender Type" className="py-4 px-3 capitalize">{h.genderType}</td>
+                          <td data-label="Status" className="py-4 px-3">
                             <Tag color={h.status === 'approved' ? 'green' : h.status === 'pending' ? 'orange' : 'red'}>
                               {h.status.toUpperCase()}
                             </Tag>
                           </td>
-                          <td className="py-4 px-3 font-bold text-slate-900">₹{h.startingPrice}/mo</td>
-                          <td className="py-4 px-3">⭐ {h.rating > 0 ? h.rating.toFixed(1) : 'New'}</td>
-                          <td className="py-4 px-3 text-right space-x-2">
+                          <td data-label="Starting Price" className="py-4 px-3 font-bold text-slate-900">₹{h.startingPrice}/mo</td>
+                          <td data-label="Rating" className="py-4 px-3">⭐ {h.rating > 0 ? h.rating.toFixed(1) : 'New'}</td>
+                          <td data-label="Action" className="py-4 px-3 text-right space-x-2">
                             <Popconfirm
                               title="Delete this hostel?"
                               description="This will remove the hostel and all its rooms permanently."
@@ -419,7 +392,7 @@ export const SuperAdminDashboardPage: React.FC = () => {
               children: (
                 <div className="space-y-4 pt-2">
                   <div className="overflow-x-auto rounded-xl border border-slate-200">
-                    <table className="w-full min-w-[1100px] table-fixed text-left text-sm">
+                    <table className="responsive-data-table w-full min-w-[1100px] table-fixed text-left text-sm">
                       <thead className="bg-slate-50">
                         <tr className="border-b border-slate-200 text-slate-500 text-[11px] font-bold uppercase tracking-wider">
                         <th className="w-[17%] py-3 px-3">Name</th>
@@ -435,20 +408,20 @@ export const SuperAdminDashboardPage: React.FC = () => {
                         .slice((usersPage - 1) * TABLE_PAGE_SIZE, usersPage * TABLE_PAGE_SIZE)
                         .map((u) => (
                         <tr key={u._id} className="align-middle transition-colors hover:bg-indigo-50/40">
-                          <td className="py-4 px-3 font-bold text-slate-900">{u.name}</td>
-                          <td className="py-4 px-3 text-slate-600">{u.email}</td>
-                          <td className="py-4 px-3">
+                          <td data-label="Name" className="py-4 px-3 font-bold text-slate-900">{u.name}</td>
+                          <td data-label="Email" className="py-4 px-3 text-slate-600">{u.email}</td>
+                          <td data-label="Role" className="py-4 px-3">
                             <Tag color={u.role === 'superadmin' ? 'gold' : u.role === 'hosteladmin' ? 'cyan' : 'blue'}>
                               {u.role.toUpperCase()}
                             </Tag>
                           </td>
-                          <td className="py-4 px-3 text-slate-600">{u.phone || 'N/A'}</td>
-                          <td className="py-4 px-3">
+                          <td data-label="Phone" className="py-4 px-3 text-slate-600">{u.phone || 'N/A'}</td>
+                          <td data-label="Status" className="py-4 px-3">
                             <Tag color={u.isActive ? 'green' : 'red'}>
                               {u.isActive ? 'ACTIVE' : 'DEACTIVATED'}
                             </Tag>
                           </td>
-                          <td className="py-4 px-3 text-right space-x-2">
+                          <td data-label="Actions" className="py-4 px-3 text-right space-x-2">
                             {u.role !== 'superadmin' && (
                               <>
                                 <Button
@@ -488,7 +461,7 @@ export const SuperAdminDashboardPage: React.FC = () => {
               children: (
                 <div className="space-y-4 pt-2">
                   <div className="overflow-x-auto rounded-xl border border-slate-200">
-                    <table className="w-full min-w-[1100px] table-fixed text-left text-sm">
+                    <table className="responsive-data-table w-full min-w-[1100px] table-fixed text-left text-sm">
                       <thead className="bg-slate-50">
                         <tr className="border-b border-slate-200 text-slate-500 text-[11px] font-bold uppercase tracking-wider">
                         <th className="w-[14%] py-3 px-3">Booking ID</th>
@@ -505,14 +478,14 @@ export const SuperAdminDashboardPage: React.FC = () => {
                         .slice((bookingsPage - 1) * TABLE_PAGE_SIZE, bookingsPage * TABLE_PAGE_SIZE)
                         .map((b) => (
                         <tr key={b._id} className="align-middle transition-colors hover:bg-indigo-50/40">
-                          <td className="py-4 px-3 font-mono font-bold text-indigo-600">#{b.bookingId}</td>
-                          <td className="py-4 px-3 font-medium text-slate-800">{b.hostelId?.name}</td>
-                          <td className="py-4 px-3">{b.studentDetails?.name}</td>
-                          <td className="py-4 px-3 text-slate-600">
+                          <td data-label="Booking ID" className="py-4 px-3 font-mono font-bold text-indigo-600">#{b.bookingId}</td>
+                          <td data-label="Hostel" className="py-4 px-3 font-medium text-slate-800">{b.hostelId?.name}</td>
+                          <td data-label="Student Name" className="py-4 px-3">{b.studentDetails?.name}</td>
+                          <td data-label="Stay Dates" className="py-4 px-3 text-slate-600">
                             {dayjs(b.checkInDate).format('DD MMM')} – {dayjs(b.checkOutDate).format('DD MMM YYYY')}
                           </td>
-                          <td className="py-4 px-3 font-bold text-slate-900">₹{b.totalAmount.toLocaleString()}</td>
-                          <td className="py-4 px-3">
+                          <td data-label="Amount" className="py-4 px-3 font-bold text-slate-900">₹{b.totalAmount.toLocaleString()}</td>
+                          <td data-label="Booking Status" className="py-4 px-3">
                             <Tag
                               color={
                                 b.status === 'Confirmed'
@@ -529,7 +502,7 @@ export const SuperAdminDashboardPage: React.FC = () => {
                               {b.status.toUpperCase()}
                             </Tag>
                           </td>
-                          <td className="py-4 px-3">
+                          <td data-label="Payment" className="py-4 px-3">
                             <Tag color={b.paymentStatus === 'Paid' ? 'green' : 'orange'}>
                               {b.paymentStatus.toUpperCase()}
                             </Tag>

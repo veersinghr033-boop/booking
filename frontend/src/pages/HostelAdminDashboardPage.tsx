@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { hostelApi, roomApi, bookingApi, dashboardApi } from '../services/api';
 import { Hostel, Room, Booking } from '../types';
+import { StatCard } from '../components/StatCard';
 import {
   Building2,
   Bed,
@@ -431,8 +432,8 @@ export const HostelAdminDashboardPage: React.FC = () => {
       
       {/* Header Banner */}
       <div className="bg-slate-900 rounded-3xl p-6 sm:p-8 text-white shadow-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
-        <div>
-          <div className="flex items-center gap-2 mb-2">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2 mb-2">
             <span className="px-3 py-1 rounded-full bg-indigo-500/20 text-indigo-300 text-xs font-bold uppercase tracking-wider">
               Hostel Admin Control Center
             </span>
@@ -446,13 +447,13 @@ export const HostelAdminDashboardPage: React.FC = () => {
               </span>
             )}
           </div>
-          <h1 className="text-2xl sm:text-3xl font-black">{hostel?.name || 'My Hostel'}</h1>
+          <h1 className="text-2xl sm:text-3xl font-black break-words">{hostel?.name || 'My Hostel'}</h1>
           <p className="text-slate-400 text-xs sm:text-sm mt-1">
             {hostel?.address}, {hostel?.city} · Managed by {user?.name}
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
           <Button
             type="default"
             onClick={handleOpenHostelModal}
@@ -472,76 +473,45 @@ export const HostelAdminDashboardPage: React.FC = () => {
       </div>
 
       {/* KPI Stats Grid */}
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
-        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center font-bold">
-              <Bed className="w-5 h-5" />
-            </div>
-            <div>
-              <span className="text-xs text-slate-400 block font-medium">Total Rooms</span>
-              <span className="text-xl font-black text-slate-800">{rooms.length}</span>
-            </div>
-          </div>
-        </div>
-
-        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center font-bold">
-              <Users className="w-5 h-5" />
-            </div>
-            <div>
-              <span className="text-xs text-slate-400 block font-medium">Total Beds</span>
-              <span className="text-xl font-black text-slate-800">{stats?.rooms?.capacity || 0}</span>
-            </div>
-          </div>
-        </div>
-
-        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold">
-              <TrendingUp className="w-5 h-5" />
-            </div>
-            <div>
-              <span className="text-xs text-slate-400 block font-medium">Occupancy</span>
-              <span className="text-xl font-black text-emerald-600">
-                {stats?.rooms?.occupancyRate || 0}%
-              </span>
-            </div>
-          </div>
-        </div>
-
-        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center font-bold">
-              <Clock className="w-5 h-5" />
-            </div>
-            <div>
-              <span className="text-xs text-slate-400 block font-medium">Pending Requests</span>
-              <span className="text-xl font-black text-amber-600">
-                {stats?.bookings?.pending || 0}
-              </span>
-            </div>
-          </div>
-        </div>
-
-        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm col-span-2 md:col-span-1">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-violet-50 text-violet-600 flex items-center justify-center font-bold">
-              <DollarSign className="w-5 h-5" />
-            </div>
-            <div>
-              <span className="text-xs text-slate-400 block font-medium">Total Revenue</span>
-              <span className="text-xl font-black text-indigo-700">
-                ₹{(stats?.revenue?.total || 0).toLocaleString()}
-              </span>
-            </div>
-          </div>
-        </div>
+      <div className="grid grid-cols-2 md:grid-cols-5 gap-3 sm:gap-4">
+        <StatCard
+          icon={<Bed className="w-5 h-5" />}
+          label="Total Rooms"
+          value={rooms.length}
+          iconClassName="bg-indigo-50 text-indigo-600"
+        />
+        <StatCard
+          icon={<Users className="w-5 h-5" />}
+          label="Total Beds"
+          value={stats?.rooms?.capacity || 0}
+          iconClassName="bg-blue-50 text-blue-600"
+        />
+        <StatCard
+          icon={<TrendingUp className="w-5 h-5" />}
+          label="Occupancy"
+          value={`${stats?.rooms?.occupancyRate || 0}%`}
+          iconClassName="bg-emerald-50 text-emerald-600"
+          valueClassName="text-emerald-600"
+        />
+        <StatCard
+          icon={<Clock className="w-5 h-5" />}
+          label="Pending Requests"
+          value={stats?.bookings?.pending || 0}
+          iconClassName="bg-amber-50 text-amber-600"
+          valueClassName="text-amber-600"
+        />
+        <StatCard
+          icon={<DollarSign className="w-5 h-5" />}
+          label="Total Revenue"
+          value={`₹${(stats?.revenue?.total || 0).toLocaleString()}`}
+          iconClassName="bg-violet-50 text-violet-600"
+          valueClassName="text-indigo-700"
+          className="col-span-2 md:col-span-1"
+        />
       </div>
 
       {/* Main Tabs */}
-      <div className="bg-white p-6 sm:p-8 rounded-3xl border border-slate-200 shadow-sm">
+      <div className="bg-white p-4 sm:p-8 rounded-3xl border border-slate-200 shadow-sm">
         <Tabs
           defaultActiveKey="bookings"
           items={[
@@ -555,7 +525,7 @@ export const HostelAdminDashboardPage: React.FC = () => {
                   ) : (
                     <>
                       <div className="overflow-x-auto rounded-xl border border-slate-200">
-                        <table className="w-full min-w-[1150px] table-fixed text-left text-sm">
+                        <table className="responsive-data-table w-full min-w-[1150px] table-fixed text-left text-sm">
                         <thead className="bg-slate-50">
                           <tr className="border-b border-slate-200 text-slate-500 text-[11px] font-bold uppercase tracking-wider">
                             <th className="w-[13%] py-3 px-3">Booking ID</th>
@@ -570,10 +540,10 @@ export const HostelAdminDashboardPage: React.FC = () => {
                         <tbody className="divide-y divide-slate-100">
                           {visibleBookings.map((b) => (
                             <tr key={b._id} className="align-middle transition-colors hover:bg-indigo-50/40">
-                              <td className="py-4 px-3 font-mono text-xs font-bold text-indigo-600">
+                              <td data-label="Booking ID" className="py-4 px-3 font-mono text-xs font-bold text-indigo-600">
                                 #{b.bookingId}
                               </td>
-                              <td className="py-4 px-3">
+                              <td data-label="Student Details" className="py-4 px-3">
                                 <span className="font-bold text-slate-900 block">
                                   {b.studentDetails?.name}
                                 </span>
@@ -581,7 +551,7 @@ export const HostelAdminDashboardPage: React.FC = () => {
                                   {b.studentDetails?.phone} · {b.studentDetails?.college || 'Student'}
                                 </span>
                               </td>
-                              <td className="py-4 px-3 font-medium text-slate-800">
+                              <td data-label="Room" className="py-4 px-3 font-medium text-slate-800">
                                 Room {b.roomId?.roomNumber || 'N/A'} ({b.roomId?.roomType})
                                 {b.bedNumbers?.length
                                   ? ` · Beds ${b.bedNumbers.join(', ')}`
@@ -589,17 +559,17 @@ export const HostelAdminDashboardPage: React.FC = () => {
                                   ? ` · Bed ${b.bedNumber}`
                                   : ''}
                               </td>
-                              <td className="py-4 px-3 text-xs text-slate-600">
+                              <td data-label="Stay Dates" className="py-4 px-3 text-xs text-slate-600">
                                 {dayjs(b.checkInDate).format('DD MMM')} to {dayjs(b.checkOutDate).format('DD MMM YYYY')} ({b.totalDays}d)
                               </td>
-                              <td className="py-4 px-3 font-bold text-slate-900">
+                              <td data-label="Total Rent" className="py-4 px-3 font-bold text-slate-900">
                                 ₹{b.totalAmount.toLocaleString()}
                                 <span className="block text-[10px] text-slate-400 font-normal">
                                   {b.paymentStatus === 'Paid' ? '● Paid' : '○ Unpaid'}
                                 </span>
                               </td>
-                              <td className="py-4 px-3">{getStatusTag(b.status)}</td>
-                              <td className="py-4 px-3 text-right space-x-1.5 whitespace-nowrap">
+                              <td data-label="Status" className="py-4 px-3">{getStatusTag(b.status)}</td>
+                              <td data-label="Actions" className="py-4 px-3 text-right space-x-1.5 whitespace-nowrap">
                                 {b.status === 'Pending' && (
                                   <>
                                     <Button

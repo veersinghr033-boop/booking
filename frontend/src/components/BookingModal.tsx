@@ -26,7 +26,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
 }) => {
   const { user, isAuthenticated } = useAuth();
 
-  const [dateRange, setDateRange] = useState<[Dayjs, Dayjs] | null>([
+  const [dateRange, setDateRange] = useState<[Dayjs | null, Dayjs | null]>([
     dayjs().add(1, 'day'),
     dayjs().add(31, 'day'),
   ]);
@@ -49,6 +49,20 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   const [notes, setNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
+  const handleStayDatesChange = (nextDateRange: [Dayjs | null, Dayjs | null]) => {
+    setSelectedBedNumbers([]);
+    setAvailabilityStatus(null);
+    setDateRange(nextDateRange);
+  };
+
+  const handleCheckInChange = (checkIn: Dayjs | null) => {
+    const checkOut = dateRange[1];
+    handleStayDatesChange([
+      checkIn,
+      checkIn && checkOut && checkOut.isAfter(checkIn, 'day') ? checkOut : null,
+    ]);
+  };
+
   // Sync initial user details
   useEffect(() => {
     if (user) {
@@ -60,13 +74,14 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   }, [user]);
 
   const refreshAvailability = async (clearSelection: boolean, silent: boolean) => {
-    if (!room || !dateRange || !dateRange[0] || !dateRange[1]) return;
+    const [checkInDate, checkOutDate] = dateRange;
+    if (!room || !checkInDate || !checkOutDate) return;
 
     try {
       if (!silent) setCheckingAvailability(true);
       const res = await roomApi.checkAvailability(room._id, {
-        checkInDate: dateRange[0].toISOString(),
-        checkOutDate: dateRange[1].toISOString(),
+        checkInDate: checkInDate.toISOString(),
+        checkOutDate: checkOutDate.toISOString(),
       });
       setAvailabilityStatus(res.data);
       if (clearSelection) {
@@ -96,7 +111,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   if (!room) return null;
 
   // Price Calculation
-  const totalDays = dateRange && dateRange[0] && dateRange[1]
+  const totalDays = dateRange[0] && dateRange[1]
     ? Math.max(1, dateRange[1].diff(dateRange[0], 'day'))
     : 0;
 
@@ -116,7 +131,8 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       return;
     }
 
-    if (!dateRange || !dateRange[0] || !dateRange[1]) {
+    const [checkInDate, checkOutDate] = dateRange;
+    if (!checkInDate || !checkOutDate) {
       message.error('Please select both check-in and check-out dates');
       return;
     }
@@ -142,8 +158,8 @@ export const BookingModal: React.FC<BookingModalProps> = ({
         hostelId: hostel._id,
         roomId: room._id,
         bedNumbers: selectedBedNumbers,
-        checkInDate: dateRange[0].toISOString(),
-        checkOutDate: dateRange[1].toISOString(),
+        checkInDate: checkInDate.toISOString(),
+        checkOutDate: checkOutDate.toISOString(),
         studentDetails: {
           name: studentName,
           email: studentEmail,
@@ -174,21 +190,21 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       footer={null}
       width={680}
       centered
-      className="rounded-2xl overflow-hidden"
+      className="booking-modal rounded-2xl overflow-hidden"
     >
       <div className="pt-2">
         {/* Header */}
-        <div className="flex items-start justify-between pb-4 border-b border-slate-100">
-          <div>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between pb-4 border-b border-slate-100">
+          <div className="min-w-0">
             <span className="text-xs font-bold uppercase tracking-wider text-indigo-600">
               Select Your Beds
             </span>
-            <h3 className="text-xl font-bold text-slate-900 mt-0.5">{hostel.name}</h3>
+            <h3 className="text-xl font-bold text-slate-900 mt-0.5 break-words">{hostel.name}</h3>
             <p className="text-xs text-slate-500">
               Room {room.roomNumber} ({room.roomType} Sharing) · {hostel.city}
             </p>
           </div>
-          <div className="text-right">
+          <div className="text-left sm:text-right">
             <span className="text-xs text-slate-400 block font-medium">Rent per Bed</span>
             <span className="text-lg font-black text-indigo-600">₹{room.pricePerMonth.toLocaleString()}</span>
             <span className="text-xs text-slate-400">/mo</span>
@@ -211,16 +227,47 @@ export const BookingModal: React.FC<BookingModalProps> = ({
             <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">
               Select Stay Duration (Check-in & Check-out)
             </label>
-            <RangePicker
-              className="w-full rounded-xl py-2 px-3 border-slate-300"
-              value={dateRange}
-              disabledDate={(current) => current && current < dayjs().startOf('day')}
-              onChange={(dates) => {
-                setSelectedBedNumbers([]);
-                setDateRange(dates as [Dayjs, Dayjs]);
-              }}
-              format="DD MMM YYYY"
-            />
+            <div className="hidden md:block">
+              <RangePicker
+                className="w-full rounded-xl py-2 px-3 border-slate-300"
+                value={dateRange}
+                disabledDate={(current) => current && current < dayjs().startOf('day')}
+                onChange={(dates) =>
+                  handleStayDatesChange([
+                    dates?.[0] ?? null,
+                    dates?.[1] ?? null,
+                  ])
+                }
+                format="DD MMM YYYY"
+              />
+            </div>
+            <div className="grid grid-cols-1 gap-3 md:hidden">
+              <DatePicker
+                className="w-full rounded-xl py-2 px-3 border-slate-300"
+                classNames={{ popup: { root: 'booking-date-picker-dropdown' } }}
+                value={dateRange[0]}
+                placeholder="Check-in date"
+                format="DD MMM YYYY"
+                disabledDate={(current) => current && current < dayjs().startOf('day')}
+                onChange={handleCheckInChange}
+              />
+              <DatePicker
+                className="w-full rounded-xl py-2 px-3 border-slate-300"
+                classNames={{ popup: { root: 'booking-date-picker-dropdown' } }}
+                value={dateRange[1]}
+                placeholder="Check-out date"
+                format="DD MMM YYYY"
+                disabled={!dateRange[0]}
+                disabledDate={(current) =>
+                  current &&
+                  (current < dayjs().startOf('day') ||
+                    Boolean(dateRange[0] && !current.isAfter(dateRange[0], 'day')))
+                }
+                onChange={(checkOut) =>
+                  handleStayDatesChange([dateRange[0], checkOut])
+                }
+              />
+            </div>
           </div>
 
           {/* Availability Status Banner */}
@@ -394,7 +441,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
         </div>
 
         {/* Action Buttons */}
-        <div className="pt-2 flex items-center justify-end gap-3">
+        <div className="pt-2 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-3">
           <Button onClick={onClose} size="large" className="rounded-xl">
             Cancel
           </Button>
@@ -408,7 +455,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
               selectedBedNumbers.length === 0
             }
             onClick={handleSubmitBooking}
-            className="rounded-xl bg-indigo-600 hover:bg-indigo-700 font-bold px-6 shadow-md shadow-indigo-100 flex items-center gap-2"
+            className="w-full sm:w-auto justify-center rounded-xl bg-indigo-600 hover:bg-indigo-700 font-bold px-6 shadow-md shadow-indigo-100 flex items-center gap-2"
           >
             <span>
               Request {selectedBedNumbers.length} Bed{selectedBedNumbers.length === 1 ? '' : 's'}

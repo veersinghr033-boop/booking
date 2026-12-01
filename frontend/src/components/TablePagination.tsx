@@ -23,7 +23,7 @@ export const TablePagination: React.FC<TablePaginationProps> = ({
 
   return (
     <div className="flex flex-col gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
-      <span className="text-xs font-medium text-slate-500">
+      <span className="text-center text-xs font-medium text-slate-500 sm:text-left">
         Showing {firstItem}–{lastItem} of {total} {itemLabel}
       </span>
       <Pagination
@@ -31,6 +31,7 @@ export const TablePagination: React.FC<TablePaginationProps> = ({
         pageSize={TABLE_PAGE_SIZE}
         total={total}
         onChange={onChange}
+        responsive
         showSizeChanger={false}
         showLessItems
         size="small"

@@ -122,8 +122,8 @@ export const HostelDetailsPage: React.FC = () => {
 
       {/* Title & Quick Info */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2 mb-2">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2 mb-2">
             <span className="px-3 py-1 text-xs font-bold rounded-full bg-indigo-100 text-indigo-700 uppercase tracking-wider">
               {hostel.genderType} Living
             </span>
@@ -133,7 +133,7 @@ export const HostelDetailsPage: React.FC = () => {
               </span>
             )}
           </div>
-          <h1 className="text-3xl sm:text-4xl font-black text-slate-900 tracking-tight">
+          <h1 className="text-3xl sm:text-4xl font-black text-slate-900 tracking-tight break-words">
             {hostel.name}
           </h1>
           <div className="flex items-center gap-2 text-xs sm:text-sm text-slate-500 mt-1">
@@ -143,9 +143,9 @@ export const HostelDetailsPage: React.FC = () => {
         </div>
 
         {/* Rating summary & Review button */}
-        <div className="flex items-center gap-4 bg-white p-3.5 rounded-2xl border border-slate-200 shadow-sm shrink-0">
-          <div className="text-right">
-            <div className="flex items-center gap-1 justify-end font-black text-lg text-slate-900">
+        <div className="flex flex-wrap items-center justify-between sm:justify-start gap-4 bg-white p-3.5 rounded-2xl border border-slate-200 shadow-sm shrink-0">
+          <div className="text-left md:text-right">
+            <div className="flex items-center gap-1 justify-start md:justify-end font-black text-lg text-slate-900">
               <Star className="w-5 h-5 fill-amber-400 text-amber-400" />
               <span>{hostel.rating > 0 ? hostel.rating.toFixed(1) : 'New'}</span>
             </div>
