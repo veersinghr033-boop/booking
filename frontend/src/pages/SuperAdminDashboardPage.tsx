@@ -35,6 +35,7 @@ import {
 } from 'antd';
 import dayjs from 'dayjs';
 import { useLiveRefresh } from '../hooks/useLiveRefresh';
+import { TABLE_PAGE_SIZE, TablePagination } from '../components/TablePagination';
 
 export const SuperAdminDashboardPage: React.FC = () => {
   const { user } = useAuth();
@@ -44,6 +45,9 @@ export const SuperAdminDashboardPage: React.FC = () => {
   const [usersList, setUsersList] = useState<User[]>([]);
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [payments, setPayments] = useState<Payment[]>([]);
+  const [hostelsPage, setHostelsPage] = useState(1);
+  const [usersPage, setUsersPage] = useState(1);
+  const [bookingsPage, setBookingsPage] = useState(1);
   const [loading, setLoading] = useState<boolean>(true);
 
   // Modals
@@ -83,6 +87,21 @@ export const SuperAdminDashboardPage: React.FC = () => {
   useEffect(() => {
     fetchAdminData();
   }, []);
+
+  useEffect(() => {
+    const lastPage = Math.max(1, Math.ceil(hostels.length / TABLE_PAGE_SIZE));
+    setHostelsPage((currentPage) => Math.min(currentPage, lastPage));
+  }, [hostels.length]);
+
+  useEffect(() => {
+    const lastPage = Math.max(1, Math.ceil(usersList.length / TABLE_PAGE_SIZE));
+    setUsersPage((currentPage) => Math.min(currentPage, lastPage));
+  }, [usersList.length]);
+
+  useEffect(() => {
+    const lastPage = Math.max(1, Math.ceil(bookings.length / TABLE_PAGE_SIZE));
+    setBookingsPage((currentPage) => Math.min(currentPage, lastPage));
+  }, [bookings.length]);
 
   useLiveRefresh(() => fetchAdminData(true), 30000);
 
@@ -339,33 +358,36 @@ export const SuperAdminDashboardPage: React.FC = () => {
               key: 'hostels',
               label: <span className="font-bold text-sm px-2">All Hostels ({hostels.length})</span>,
               children: (
-                <div className="space-y-4 pt-2 overflow-x-auto">
-                  <table className="w-full text-left text-xs">
-                    <thead>
-                      <tr className="border-b border-slate-200 text-slate-400 font-semibold uppercase tracking-wider">
-                        <th className="py-3 px-3">Hostel Name</th>
-                        <th className="py-3 px-3">Location</th>
-                        <th className="py-3 px-3">Gender Type</th>
-                        <th className="py-3 px-3">Status</th>
-                        <th className="py-3 px-3">Starting Price</th>
-                        <th className="py-3 px-3">Rating</th>
-                        <th className="py-3 px-3 text-right">Action</th>
+                <div className="space-y-4 pt-2">
+                  <div className="overflow-x-auto rounded-xl border border-slate-200">
+                    <table className="w-full min-w-[1100px] table-fixed text-left text-sm">
+                      <thead className="bg-slate-50">
+                        <tr className="border-b border-slate-200 text-slate-500 text-[11px] font-bold uppercase tracking-wider">
+                        <th className="w-[18%] py-3 px-3">Hostel Name</th>
+                        <th className="w-[17%] py-3 px-3">Location</th>
+                        <th className="w-[14%] py-3 px-3">Gender Type</th>
+                        <th className="w-[13%] py-3 px-3">Status</th>
+                        <th className="w-[12%] py-3 px-3">Starting Price</th>
+                        <th className="w-[10%] py-3 px-3">Rating</th>
+                        <th className="w-[16%] py-3 px-3 text-right">Action</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
-                      {hostels.map((h) => (
-                        <tr key={h._id} className="hover:bg-slate-50/70">
-                          <td className="py-3 px-3 font-bold text-slate-900">{h.name}</td>
-                          <td className="py-3 px-3 text-slate-600">{h.city}, {h.state}</td>
-                          <td className="py-3 px-3 capitalize">{h.genderType}</td>
-                          <td className="py-3 px-3">
+                      {hostels
+                        .slice((hostelsPage - 1) * TABLE_PAGE_SIZE, hostelsPage * TABLE_PAGE_SIZE)
+                        .map((h) => (
+                        <tr key={h._id} className="align-middle transition-colors hover:bg-indigo-50/40">
+                          <td className="py-4 px-3 font-bold text-slate-900">{h.name}</td>
+                          <td className="py-4 px-3 text-slate-600">{h.city}, {h.state}</td>
+                          <td className="py-4 px-3 capitalize">{h.genderType}</td>
+                          <td className="py-4 px-3">
                             <Tag color={h.status === 'approved' ? 'green' : h.status === 'pending' ? 'orange' : 'red'}>
                               {h.status.toUpperCase()}
                             </Tag>
                           </td>
-                          <td className="py-3 px-3 font-bold text-slate-900">₹{h.startingPrice}/mo</td>
-                          <td className="py-3 px-3">⭐ {h.rating > 0 ? h.rating.toFixed(1) : 'New'}</td>
-                          <td className="py-3 px-3 text-right space-x-2">
+                          <td className="py-4 px-3 font-bold text-slate-900">₹{h.startingPrice}/mo</td>
+                          <td className="py-4 px-3">⭐ {h.rating > 0 ? h.rating.toFixed(1) : 'New'}</td>
+                          <td className="py-4 px-3 text-right space-x-2">
                             <Popconfirm
                               title="Delete this hostel?"
                               description="This will remove the hostel and all its rooms permanently."
@@ -380,7 +402,14 @@ export const SuperAdminDashboardPage: React.FC = () => {
                         </tr>
                       ))}
                     </tbody>
-                  </table>
+                    </table>
+                  </div>
+                  <TablePagination
+                    currentPage={hostelsPage}
+                    total={hostels.length}
+                    itemLabel="hostels"
+                    onChange={setHostelsPage}
+                  />
                 </div>
               ),
             },
@@ -388,35 +417,38 @@ export const SuperAdminDashboardPage: React.FC = () => {
               key: 'users',
               label: <span className="font-bold text-sm px-2">Users & Admins ({usersList.length})</span>,
               children: (
-                <div className="space-y-4 pt-2 overflow-x-auto">
-                  <table className="w-full text-left text-xs">
-                    <thead>
-                      <tr className="border-b border-slate-200 text-slate-400 font-semibold uppercase tracking-wider">
-                        <th className="py-3 px-3">Name</th>
-                        <th className="py-3 px-3">Email</th>
-                        <th className="py-3 px-3">Role</th>
-                        <th className="py-3 px-3">Phone</th>
-                        <th className="py-3 px-3">Status</th>
-                        <th className="py-3 px-3 text-right">Actions</th>
+                <div className="space-y-4 pt-2">
+                  <div className="overflow-x-auto rounded-xl border border-slate-200">
+                    <table className="w-full min-w-[1100px] table-fixed text-left text-sm">
+                      <thead className="bg-slate-50">
+                        <tr className="border-b border-slate-200 text-slate-500 text-[11px] font-bold uppercase tracking-wider">
+                        <th className="w-[17%] py-3 px-3">Name</th>
+                        <th className="w-[25%] py-3 px-3">Email</th>
+                        <th className="w-[15%] py-3 px-3">Role</th>
+                        <th className="w-[14%] py-3 px-3">Phone</th>
+                        <th className="w-[14%] py-3 px-3">Status</th>
+                        <th className="w-[15%] py-3 px-3 text-right">Actions</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
-                      {usersList.map((u) => (
-                        <tr key={u._id} className="hover:bg-slate-50/70">
-                          <td className="py-3 px-3 font-bold text-slate-900">{u.name}</td>
-                          <td className="py-3 px-3 text-slate-600">{u.email}</td>
-                          <td className="py-3 px-3">
+                      {usersList
+                        .slice((usersPage - 1) * TABLE_PAGE_SIZE, usersPage * TABLE_PAGE_SIZE)
+                        .map((u) => (
+                        <tr key={u._id} className="align-middle transition-colors hover:bg-indigo-50/40">
+                          <td className="py-4 px-3 font-bold text-slate-900">{u.name}</td>
+                          <td className="py-4 px-3 text-slate-600">{u.email}</td>
+                          <td className="py-4 px-3">
                             <Tag color={u.role === 'superadmin' ? 'gold' : u.role === 'hosteladmin' ? 'cyan' : 'blue'}>
                               {u.role.toUpperCase()}
                             </Tag>
                           </td>
-                          <td className="py-3 px-3 text-slate-600">{u.phone || 'N/A'}</td>
-                          <td className="py-3 px-3">
+                          <td className="py-4 px-3 text-slate-600">{u.phone || 'N/A'}</td>
+                          <td className="py-4 px-3">
                             <Tag color={u.isActive ? 'green' : 'red'}>
                               {u.isActive ? 'ACTIVE' : 'DEACTIVATED'}
                             </Tag>
                           </td>
-                          <td className="py-3 px-3 text-right space-x-2">
+                          <td className="py-4 px-3 text-right space-x-2">
                             {u.role !== 'superadmin' && (
                               <>
                                 <Button
@@ -439,7 +471,14 @@ export const SuperAdminDashboardPage: React.FC = () => {
                         </tr>
                       ))}
                     </tbody>
-                  </table>
+                    </table>
+                  </div>
+                  <TablePagination
+                    currentPage={usersPage}
+                    total={usersList.length}
+                    itemLabel="users"
+                    onChange={setUsersPage}
+                  />
                 </div>
               ),
             },
@@ -447,30 +486,33 @@ export const SuperAdminDashboardPage: React.FC = () => {
               key: 'bookings',
               label: <span className="font-bold text-sm px-2">All Platform Bookings ({bookings.length})</span>,
               children: (
-                <div className="space-y-4 pt-2 overflow-x-auto">
-                  <table className="w-full text-left text-xs">
-                    <thead>
-                      <tr className="border-b border-slate-200 text-slate-400 font-semibold uppercase tracking-wider">
-                        <th className="py-3 px-3">Booking ID</th>
-                        <th className="py-3 px-3">Hostel</th>
-                        <th className="py-3 px-3">Student Name</th>
-                        <th className="py-3 px-3">Stay Dates</th>
-                        <th className="py-3 px-3">Amount</th>
-                        <th className="py-3 px-3">Booking Status</th>
-                        <th className="py-3 px-3">Payment</th>
+                <div className="space-y-4 pt-2">
+                  <div className="overflow-x-auto rounded-xl border border-slate-200">
+                    <table className="w-full min-w-[1100px] table-fixed text-left text-sm">
+                      <thead className="bg-slate-50">
+                        <tr className="border-b border-slate-200 text-slate-500 text-[11px] font-bold uppercase tracking-wider">
+                        <th className="w-[14%] py-3 px-3">Booking ID</th>
+                        <th className="w-[17%] py-3 px-3">Hostel</th>
+                        <th className="w-[17%] py-3 px-3">Student Name</th>
+                        <th className="w-[16%] py-3 px-3">Stay Dates</th>
+                        <th className="w-[11%] py-3 px-3">Amount</th>
+                        <th className="w-[14%] py-3 px-3">Booking Status</th>
+                        <th className="w-[11%] py-3 px-3">Payment</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
-                      {bookings.map((b) => (
-                        <tr key={b._id} className="hover:bg-slate-50/70">
-                          <td className="py-3 px-3 font-mono font-bold text-indigo-600">#{b.bookingId}</td>
-                          <td className="py-3 px-3 font-medium text-slate-800">{b.hostelId?.name}</td>
-                          <td className="py-3 px-3">{b.studentDetails?.name}</td>
-                          <td className="py-3 px-3 text-slate-600">
+                      {bookings
+                        .slice((bookingsPage - 1) * TABLE_PAGE_SIZE, bookingsPage * TABLE_PAGE_SIZE)
+                        .map((b) => (
+                        <tr key={b._id} className="align-middle transition-colors hover:bg-indigo-50/40">
+                          <td className="py-4 px-3 font-mono font-bold text-indigo-600">#{b.bookingId}</td>
+                          <td className="py-4 px-3 font-medium text-slate-800">{b.hostelId?.name}</td>
+                          <td className="py-4 px-3">{b.studentDetails?.name}</td>
+                          <td className="py-4 px-3 text-slate-600">
                             {dayjs(b.checkInDate).format('DD MMM')} – {dayjs(b.checkOutDate).format('DD MMM YYYY')}
                           </td>
-                          <td className="py-3 px-3 font-bold text-slate-900">₹{b.totalAmount.toLocaleString()}</td>
-                          <td className="py-3 px-3">
+                          <td className="py-4 px-3 font-bold text-slate-900">₹{b.totalAmount.toLocaleString()}</td>
+                          <td className="py-4 px-3">
                             <Tag
                               color={
                                 b.status === 'Confirmed'
@@ -487,7 +529,7 @@ export const SuperAdminDashboardPage: React.FC = () => {
                               {b.status.toUpperCase()}
                             </Tag>
                           </td>
-                          <td className="py-3 px-3">
+                          <td className="py-4 px-3">
                             <Tag color={b.paymentStatus === 'Paid' ? 'green' : 'orange'}>
                               {b.paymentStatus.toUpperCase()}
                             </Tag>
@@ -495,7 +537,14 @@ export const SuperAdminDashboardPage: React.FC = () => {
                         </tr>
                       ))}
                     </tbody>
-                  </table>
+                    </table>
+                  </div>
+                  <TablePagination
+                    currentPage={bookingsPage}
+                    total={bookings.length}
+                    itemLabel="bookings"
+                    onChange={setBookingsPage}
+                  />
                 </div>
               ),
             },

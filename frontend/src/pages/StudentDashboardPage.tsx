@@ -22,6 +22,7 @@ import {
 import { Tabs, Tag, Button, Spin, Empty, message, Popconfirm } from 'antd';
 import dayjs from 'dayjs';
 import { useLiveRefresh } from '../hooks/useLiveRefresh';
+import { TABLE_PAGE_SIZE, TablePagination } from '../components/TablePagination';
 
 export const StudentDashboardPage: React.FC = () => {
   const { user } = useAuth();
@@ -29,6 +30,7 @@ export const StudentDashboardPage: React.FC = () => {
   const [stats, setStats] = useState<any>(null);
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [payments, setPayments] = useState<Payment[]>([]);
+  const [paymentPage, setPaymentPage] = useState(1);
   const [loading, setLoading] = useState<boolean>(true);
 
   // Modals state
@@ -62,6 +64,11 @@ export const StudentDashboardPage: React.FC = () => {
   useEffect(() => {
     fetchDashboardData();
   }, []);
+
+  useEffect(() => {
+    const lastPage = Math.max(1, Math.ceil(payments.length / TABLE_PAGE_SIZE));
+    setPaymentPage((currentPage) => Math.min(currentPage, lastPage));
+  }, [payments.length]);
 
   useLiveRefresh(() => fetchDashboardData(true), 30000);
 
@@ -354,44 +361,47 @@ export const StudentDashboardPage: React.FC = () => {
                   {payments.length === 0 ? (
                     <Empty description="No transaction history found" className="py-12" />
                   ) : (
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-left text-xs">
-                        <thead>
-                          <tr className="border-b border-slate-200 text-slate-400 font-semibold uppercase tracking-wider">
-                            <th className="py-3 px-3">Receipt / Txn ID</th>
-                            <th className="py-3 px-3">Hostel</th>
-                            <th className="py-3 px-3">Payment Method</th>
-                            <th className="py-3 px-3">Date</th>
-                            <th className="py-3 px-3">Amount</th>
-                            <th className="py-3 px-3">Status</th>
-                            <th className="py-3 px-3 text-right">Action</th>
+                    <>
+                      <div className="overflow-x-auto rounded-xl border border-slate-200">
+                        <table className="w-full min-w-[1100px] table-fixed text-left text-sm">
+                        <thead className="bg-slate-50">
+                          <tr className="border-b border-slate-200 text-slate-500 text-[11px] font-bold uppercase tracking-wider">
+                            <th className="w-[18%] py-3 px-3">Receipt / Txn ID</th>
+                            <th className="w-[16%] py-3 px-3">Hostel</th>
+                            <th className="w-[14%] py-3 px-3">Payment Method</th>
+                            <th className="w-[18%] py-3 px-3">Date</th>
+                            <th className="w-[11%] py-3 px-3">Amount</th>
+                            <th className="w-[11%] py-3 px-3">Status</th>
+                            <th className="w-[12%] py-3 px-3 text-right">Action</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100">
-                          {payments.map((p) => (
-                            <tr key={p._id} className="hover:bg-slate-50/60">
-                              <td className="py-3 px-3 font-mono font-bold text-slate-800">
+                          {payments
+                            .slice((paymentPage - 1) * TABLE_PAGE_SIZE, paymentPage * TABLE_PAGE_SIZE)
+                            .map((p) => (
+                            <tr key={p._id} className="align-middle transition-colors hover:bg-indigo-50/40">
+                              <td className="py-4 px-3 font-mono font-bold text-slate-800">
                                 {p.receiptNumber}
                                 <span className="block text-[10px] text-slate-400 font-normal">
                                   {p.transactionId}
                                 </span>
                               </td>
-                              <td className="py-3 px-3 font-medium text-slate-800">
+                              <td className="py-4 px-3 font-medium text-slate-800">
                                 {typeof p.hostelId === 'object' ? (p.hostelId as any)?.name : 'Hostel'}
                               </td>
-                              <td className="py-3 px-3 text-slate-600">{p.paymentMethod}</td>
-                              <td className="py-3 px-3 text-slate-600">
+                              <td className="py-4 px-3 text-slate-600">{p.paymentMethod}</td>
+                              <td className="py-4 px-3 text-slate-600">
                                 {p.paidAt ? dayjs(p.paidAt).format('DD MMM YYYY, hh:mm A') : 'Pending'}
                               </td>
-                              <td className="py-3 px-3 font-bold text-slate-900">
+                              <td className="py-4 px-3 font-bold text-slate-900">
                                 ₹{p.amount.toLocaleString()}
                               </td>
-                              <td className="py-3 px-3">
+                              <td className="py-4 px-3">
                                 <Tag color={p.status === 'Paid' ? 'green' : 'orange'}>
                                   {p.status.toUpperCase()}
                                 </Tag>
                               </td>
-                              <td className="py-3 px-3 text-right">
+                              <td className="py-4 px-3 text-right">
                                 <Button
                                   size="small"
                                   onClick={() => handleOpenReceipt(p._id)}
@@ -404,7 +414,14 @@ export const StudentDashboardPage: React.FC = () => {
                           ))}
                         </tbody>
                       </table>
-                    </div>
+                      </div>
+                      <TablePagination
+                        currentPage={paymentPage}
+                        total={payments.length}
+                        itemLabel="payments"
+                        onChange={setPaymentPage}
+                      />
+                    </>
                   )}
                 </div>
               ),

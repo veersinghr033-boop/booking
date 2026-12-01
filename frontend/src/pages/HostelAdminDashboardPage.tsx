@@ -37,6 +37,7 @@ import {
 } from 'antd';
 import dayjs from 'dayjs';
 import { useLiveRefresh } from '../hooks/useLiveRefresh';
+import { TABLE_PAGE_SIZE, TablePagination } from '../components/TablePagination';
 
 export const HostelAdminDashboardPage: React.FC = () => {
   const { user } = useAuth();
@@ -44,6 +45,7 @@ export const HostelAdminDashboardPage: React.FC = () => {
   const [hostel, setHostel] = useState<Hostel | null>(null);
   const [rooms, setRooms] = useState<Room[]>([]);
   const [bookings, setBookings] = useState<Booking[]>([]);
+  const [bookingPage, setBookingPage] = useState(1);
   const [stats, setStats] = useState<any>(null);
   const [loading, setLoading] = useState<boolean>(true);
 
@@ -95,6 +97,11 @@ export const HostelAdminDashboardPage: React.FC = () => {
   useEffect(() => {
     fetchHostelAdminData();
   }, []);
+
+  useEffect(() => {
+    const lastPage = Math.max(1, Math.ceil(bookings.length / TABLE_PAGE_SIZE));
+    setBookingPage((currentPage) => Math.min(currentPage, lastPage));
+  }, [bookings.length]);
 
   useLiveRefresh(() => fetchHostelAdminData(true), 30000);
 
@@ -168,15 +175,28 @@ export const HostelAdminDashboardPage: React.FC = () => {
   // Booking status changes
   const handleUpdateBookingStatus = async (
     bookingId: string,
-    status: string,
+    status: Booking['status'],
     rejectionReason?: string,
   ) => {
     try {
       const payload = { status, ...(rejectionReason ? { rejectionReason } : {}) };
       const res = await bookingApi.updateStatus(bookingId, payload);
       if (res.data.success) {
+        const updatedBooking = res.data.booking;
+        setBookings((currentBookings) =>
+          currentBookings.map((booking) =>
+            booking._id === bookingId
+              ? {
+                  ...booking,
+                  status: updatedBooking.status,
+                  rejectionReason: updatedBooking.rejectionReason,
+                  checkInActual: updatedBooking.checkInActual,
+                  checkOutActual: updatedBooking.checkOutActual,
+                }
+              : booking,
+          ),
+        );
         message.success(`Booking status changed to ${status}`);
-        fetchHostelAdminData();
         return true;
       }
       return false;
@@ -286,6 +306,12 @@ export const HostelAdminDashboardPage: React.FC = () => {
         return <Tag>{status}</Tag>;
     }
   };
+
+  const firstBookingIndex = (bookingPage - 1) * TABLE_PAGE_SIZE;
+  const visibleBookings = bookings.slice(
+    firstBookingIndex,
+    firstBookingIndex + TABLE_PAGE_SIZE,
+  );
 
   if (loading) {
     return (
@@ -527,26 +553,27 @@ export const HostelAdminDashboardPage: React.FC = () => {
                   {bookings.length === 0 ? (
                     <Empty description="No booking requests received yet" className="py-12" />
                   ) : (
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-left text-xs">
-                        <thead>
-                          <tr className="border-b border-slate-200 text-slate-400 font-semibold uppercase tracking-wider">
-                            <th className="py-3 px-3">Booking ID</th>
-                            <th className="py-3 px-3">Student Details</th>
-                            <th className="py-3 px-3">Room</th>
-                            <th className="py-3 px-3">Stay Dates</th>
-                            <th className="py-3 px-3">Total Rent</th>
-                            <th className="py-3 px-3">Status</th>
-                            <th className="py-3 px-3 text-right">Actions</th>
+                    <>
+                      <div className="overflow-x-auto rounded-xl border border-slate-200">
+                        <table className="w-full min-w-[1150px] table-fixed text-left text-sm">
+                        <thead className="bg-slate-50">
+                          <tr className="border-b border-slate-200 text-slate-500 text-[11px] font-bold uppercase tracking-wider">
+                            <th className="w-[13%] py-3 px-3">Booking ID</th>
+                            <th className="w-[18%] py-3 px-3">Student Details</th>
+                            <th className="w-[15%] py-3 px-3">Room</th>
+                            <th className="w-[16%] py-3 px-3">Stay Dates</th>
+                            <th className="w-[10%] py-3 px-3">Total Rent</th>
+                            <th className="w-[14%] py-3 px-3">Status</th>
+                            <th className="w-[14%] py-3 px-3 text-right">Actions</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100">
-                          {bookings.map((b) => (
-                            <tr key={b._id} className="hover:bg-slate-50/70">
-                              <td className="py-3 px-3 font-mono font-bold text-indigo-600">
+                          {visibleBookings.map((b) => (
+                            <tr key={b._id} className="align-middle transition-colors hover:bg-indigo-50/40">
+                              <td className="py-4 px-3 font-mono text-xs font-bold text-indigo-600">
                                 #{b.bookingId}
                               </td>
-                              <td className="py-3 px-3">
+                              <td className="py-4 px-3">
                                 <span className="font-bold text-slate-900 block">
                                   {b.studentDetails?.name}
                                 </span>
@@ -554,7 +581,7 @@ export const HostelAdminDashboardPage: React.FC = () => {
                                   {b.studentDetails?.phone} · {b.studentDetails?.college || 'Student'}
                                 </span>
                               </td>
-                              <td className="py-3 px-3 font-medium text-slate-800">
+                              <td className="py-4 px-3 font-medium text-slate-800">
                                 Room {b.roomId?.roomNumber || 'N/A'} ({b.roomId?.roomType})
                                 {b.bedNumbers?.length
                                   ? ` · Beds ${b.bedNumbers.join(', ')}`
@@ -562,17 +589,17 @@ export const HostelAdminDashboardPage: React.FC = () => {
                                   ? ` · Bed ${b.bedNumber}`
                                   : ''}
                               </td>
-                              <td className="py-3 px-3 text-slate-600">
+                              <td className="py-4 px-3 text-xs text-slate-600">
                                 {dayjs(b.checkInDate).format('DD MMM')} to {dayjs(b.checkOutDate).format('DD MMM YYYY')} ({b.totalDays}d)
                               </td>
-                              <td className="py-3 px-3 font-bold text-slate-900">
+                              <td className="py-4 px-3 font-bold text-slate-900">
                                 ₹{b.totalAmount.toLocaleString()}
                                 <span className="block text-[10px] text-slate-400 font-normal">
                                   {b.paymentStatus === 'Paid' ? '● Paid' : '○ Unpaid'}
                                 </span>
                               </td>
-                              <td className="py-3 px-3">{getStatusTag(b.status)}</td>
-                              <td className="py-3 px-3 text-right space-x-1.5 whitespace-nowrap">
+                              <td className="py-4 px-3">{getStatusTag(b.status)}</td>
+                              <td className="py-4 px-3 text-right space-x-1.5 whitespace-nowrap">
                                 {b.status === 'Pending' && (
                                   <>
                                     <Button
@@ -640,7 +667,14 @@ export const HostelAdminDashboardPage: React.FC = () => {
                           ))}
                         </tbody>
                       </table>
-                    </div>
+                      </div>
+                      <TablePagination
+                        currentPage={bookingPage}
+                        total={bookings.length}
+                        itemLabel="bookings"
+                        onChange={setBookingPage}
+                      />
+                    </>
                   )}
                 </div>
               ),
