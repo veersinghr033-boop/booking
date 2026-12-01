@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import { roomApi, bookingApi } from '../services/api';
 import dayjs, { Dayjs } from 'dayjs';
 import { Calendar, Shield, CreditCard, CheckCircle2, AlertTriangle, ArrowRight } from 'lucide-react';
+import { useLiveRefresh } from '../hooks/useLiveRefresh';
 
 const { RangePicker } = DatePicker;
 
@@ -58,31 +59,39 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     }
   }, [user]);
 
-  // Check availability whenever date range or room changes
-  useEffect(() => {
-    if (room && dateRange && dateRange[0] && dateRange[1]) {
-      const checkAvail = async () => {
-        try {
-          setCheckingAvailability(true);
-          const res = await roomApi.checkAvailability(room._id, {
-            checkInDate: dateRange[0].toISOString(),
-            checkOutDate: dateRange[1].toISOString(),
-          });
-          setAvailabilityStatus(res.data);
-          setSelectedBedNumbers([]);
-        } catch (err: any) {
-          setAvailabilityStatus({
-            available: false,
-            message: err.response?.data?.message || 'Error checking availability',
-          });
-          setSelectedBedNumbers([]);
-        } finally {
-          setCheckingAvailability(false);
-        }
-      };
-      checkAvail();
+  const refreshAvailability = async (clearSelection: boolean, silent: boolean) => {
+    if (!room || !dateRange || !dateRange[0] || !dateRange[1]) return;
+
+    try {
+      if (!silent) setCheckingAvailability(true);
+      const res = await roomApi.checkAvailability(room._id, {
+        checkInDate: dateRange[0].toISOString(),
+        checkOutDate: dateRange[1].toISOString(),
+      });
+      setAvailabilityStatus(res.data);
+      if (clearSelection) {
+        setSelectedBedNumbers([]);
+      } else {
+        setSelectedBedNumbers((selected) =>
+          selected.filter((number) => res.data.availableBedNumbers?.includes(number))
+        );
+      }
+    } catch (err: any) {
+      setAvailabilityStatus({
+        available: false,
+        message: err.response?.data?.message || 'Error checking availability',
+      });
+      setSelectedBedNumbers([]);
+    } finally {
+      if (!silent) setCheckingAvailability(false);
     }
+  };
+
+  useEffect(() => {
+    void refreshAvailability(true, false);
   }, [room, dateRange]);
+
+  useLiveRefresh(() => refreshAvailability(false, true), 15000, open && Boolean(room));
 
   if (!room) return null;
 
@@ -147,7 +156,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
 
       const res = await bookingApi.create(payload);
       if (res.data.success) {
-        message.success('Booking request placed successfully!');
+        message.success('Booking request submitted. You can pay after the hostel admin approves it.');
         onClose();
         onBookingSuccess(res.data.booking);
       }

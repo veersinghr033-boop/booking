@@ -5,6 +5,11 @@ import User from '../models/User.js';
 import Notification from '../models/Notification.js';
 import { generateBookingId } from '../utils/bookingIdGenerator.js';
 import { getOccupiedBedNumbers } from '../utils/bedAvailability.js';
+import {
+  ACTIVE_BOOKING_STATUSES,
+  getAdminBookingTransitionError,
+  getAdminBookingStatusNotificationMessage,
+} from '../utils/bookingLifecycle.js';
 
 // @desc    Create a new booking
 // @route   POST /api/bookings
@@ -61,7 +66,7 @@ export const createBooking = async (req, res, next) => {
     // Check availability for the selected bed across overlapping active bookings.
     const overlappingBookings = await Booking.find({
       roomId: room._id,
-      status: { $in: ['Pending', 'Confirmed'] },
+      status: { $in: ACTIVE_BOOKING_STATUSES },
       checkInDate: { $lt: checkOut },
       checkOutDate: { $gt: checkIn },
     });
@@ -315,13 +320,15 @@ export const getBookingById = async (req, res, next) => {
   }
 };
 
-// @desc    Update booking status (Accept / Reject / Check-in / Check-out)
+// @desc    Update booking status (Approve / Reject / Check-in / Check-out)
 // @route   PATCH /api/bookings/:id/status
 // @access  Private (Hostel Admin / Super Admin)
 export const updateBookingStatus = async (req, res, next) => {
   try {
-    const { status, rejectionReason, checkInActual, checkOutActual } = req.body;
-    const allowed = ['Pending', 'Confirmed', 'Rejected', 'Cancelled', 'Completed'];
+    const { status, rejectionReason } = req.body;
+    const normalizedRejectionReason =
+      typeof rejectionReason === 'string' ? rejectionReason.trim() : '';
+    const allowed = ['Approved', 'Rejected', 'CheckedIn', 'Completed'];
 
     if (!allowed.includes(status)) {
       return res.status(400).json({ success: false, message: 'Invalid status' });
@@ -340,28 +347,41 @@ export const updateBookingStatus = async (req, res, next) => {
       return res.status(403).json({ success: false, message: 'Not authorized to modify this booking' });
     }
 
+    const transitionError = getAdminBookingTransitionError(
+      booking,
+      status,
+      normalizedRejectionReason,
+    );
+    if (transitionError) {
+      return res.status(400).json({
+        success: false,
+        message: transitionError,
+      });
+    }
+
     booking.status = status;
-    if (status === 'Rejected' && rejectionReason) {
-      booking.rejectionReason = rejectionReason;
+    if (status === 'Rejected') {
+      booking.rejectionReason = normalizedRejectionReason;
     }
-    if (checkInActual) {
-      booking.checkInActual = new Date(checkInActual);
+    if (status === 'CheckedIn') {
+      booking.checkInActual = new Date();
     }
-    if (checkOutActual) {
-      booking.checkOutActual = new Date(checkOutActual);
+    if (status === 'Completed') {
+      booking.checkOutActual = new Date();
     }
+
+    const notificationMessage = getAdminBookingStatusNotificationMessage(
+      booking.bookingId,
+      status,
+      normalizedRejectionReason,
+    );
 
     await booking.save();
 
-    // Notify student
     await Notification.create({
       recipientId: booking.studentId,
       title: `Booking #${booking.bookingId} ${status}`,
-      message: status === 'Confirmed'
-        ? `Great news! Your booking #${booking.bookingId} has been confirmed.`
-        : status === 'Rejected'
-        ? `Your booking #${booking.bookingId} was declined. Reason: ${rejectionReason || 'No reason provided.'}`
-        : `Your booking #${booking.bookingId} status was updated to ${status}.`,
+      message: notificationMessage,
       type: 'booking',
       link: `/student/bookings`,
     });
@@ -396,7 +416,7 @@ export const cancelBooking = async (req, res, next) => {
       return res.status(403).json({ success: false, message: 'Unauthorized' });
     }
 
-    if (booking.status === 'Completed' || booking.status === 'Cancelled') {
+    if (['CheckedIn', 'Completed', 'Cancelled'].includes(booking.status)) {
       return res.status(400).json({
         success: false,
         message: `Cannot cancel a booking that is already ${booking.status.toLowerCase()}`,

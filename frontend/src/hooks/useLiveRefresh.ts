@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { isRealtimeConnected } from '../services/realtime';
 
 export const useLiveRefresh = (
   refresh: () => Promise<void>,
@@ -15,8 +16,9 @@ export const useLiveRefresh = (
   useEffect(() => {
     if (!enabled) return;
 
-    const refreshVisiblePage = () => {
+    const refreshVisiblePage = (fallback = false) => {
       if (document.visibilityState !== 'visible' || refreshingRef.current) return;
+      if (fallback && isRealtimeConnected()) return;
 
       refreshingRef.current = true;
       refreshRef.current()
@@ -26,14 +28,17 @@ export const useLiveRefresh = (
         });
     };
 
-    const intervalId = window.setInterval(refreshVisiblePage, intervalMs);
-    window.addEventListener('focus', refreshVisiblePage);
-    document.addEventListener('visibilitychange', refreshVisiblePage);
+    const intervalId = window.setInterval(() => refreshVisiblePage(true), intervalMs);
+    const refreshOnFocus = () => refreshVisiblePage();
+    window.addEventListener('focus', refreshOnFocus);
+    document.addEventListener('visibilitychange', refreshOnFocus);
+    window.addEventListener('app:data-updated', refreshOnFocus);
 
     return () => {
       window.clearInterval(intervalId);
-      window.removeEventListener('focus', refreshVisiblePage);
-      document.removeEventListener('visibilitychange', refreshVisiblePage);
+      window.removeEventListener('focus', refreshOnFocus);
+      document.removeEventListener('visibilitychange', refreshOnFocus);
+      window.removeEventListener('app:data-updated', refreshOnFocus);
     };
   }, [enabled, intervalMs]);
 };

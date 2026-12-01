@@ -26,6 +26,13 @@ export const createRazorpayOrder = async (req, res, next) => {
       return res.status(400).json({ success: false, message: 'This booking has already been paid for' });
     }
 
+    if (!['Approved', 'Confirmed'].includes(booking.status)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Payment is available only after the hostel admin approves the booking',
+      });
+    }
+
     const amountInPaise = Math.round(booking.totalAmount * 100);
     const receipt = `order_rcpt_${booking._id.toString().slice(-8)}`;
 
@@ -119,6 +126,21 @@ export const verifyRazorpayPayment = async (req, res, next) => {
       return res.status(404).json({ success: false, message: 'Booking not found' });
     }
 
+    if (booking.studentId.toString() !== req.user._id.toString()) {
+      return res.status(403).json({ success: false, message: 'Unauthorized access to this booking' });
+    }
+
+    if (booking.paymentStatus === 'Paid') {
+      return res.status(400).json({ success: false, message: 'This booking has already been paid for' });
+    }
+
+    if (!['Approved', 'Confirmed'].includes(booking.status)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Payment is available only after the hostel admin approves the booking',
+      });
+    }
+
     // Verify signature if real Razorpay keys are configured
     const razorpayKeySecret = process.env.RAZORPAY_KEY_SECRET;
     const isMock = !razorpayKeySecret || razorpayKeySecret.includes('sample');
@@ -137,20 +159,25 @@ export const verifyRazorpayPayment = async (req, res, next) => {
       }
     }
 
-    // Find payment record
-    let payment = await Payment.findOne({ bookingId: booking._id });
+    // Verify that the payment was initialized for this booking and student.
+    const payment = await Payment.findOne({
+      bookingId: booking._id,
+      studentId: req.user._id,
+    });
     if (!payment) {
-      payment = new Payment({
-        transactionId: generateTransactionId(),
-        bookingId: booking._id,
-        studentId: req.user._id,
-        hostelId: booking.hostelId._id,
-        amount: booking.totalAmount,
-        receiptNumber: generateReceiptNumber(),
+      return res.status(400).json({
+        success: false,
+        message: 'Create a payment order before verifying payment',
       });
     }
 
-    payment.razorpayOrderId = razorpay_order_id || `order_${Date.now()}`;
+    if (!razorpay_order_id || payment.razorpayOrderId !== razorpay_order_id) {
+      return res.status(400).json({
+        success: false,
+        message: 'Payment order does not match this booking',
+      });
+    }
+
     payment.razorpayPaymentId = razorpay_payment_id || `pay_${Date.now()}`;
     payment.razorpaySignature = razorpay_signature || 'mock_verified_signature';
     payment.paymentMethod = paymentMethod;
@@ -160,7 +187,7 @@ export const verifyRazorpayPayment = async (req, res, next) => {
 
     // Update booking status
     booking.paymentStatus = 'Paid';
-    if (booking.status === 'Pending') {
+    if (booking.status === 'Approved') {
       booking.status = 'Confirmed';
     }
     await booking.save();

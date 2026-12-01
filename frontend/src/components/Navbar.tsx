@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { Dropdown, Badge, Button, Avatar, Tag } from 'antd';
 import type { MenuProps } from 'antd';
+import { useLiveRefresh } from '../hooks/useLiveRefresh';
 
 export const Navbar: React.FC = () => {
   const { user, isAuthenticated, logout } = useAuth();
@@ -41,9 +42,9 @@ export const Navbar: React.FC = () => {
 
   useEffect(() => {
     fetchUnreadCount();
-    const interval = setInterval(fetchUnreadCount, 30000); // 30s poll
-    return () => clearInterval(interval);
   }, [isAuthenticated]);
+
+  useLiveRefresh(fetchUnreadCount, 30000, isAuthenticated);
 
   const handleLogout = async () => {
     await logout();

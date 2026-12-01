@@ -4,6 +4,7 @@ import { Bell, Check, Clock, ExternalLink } from 'lucide-react';
 import { notificationApi } from '../services/api';
 import { NotificationItem } from '../types';
 import { useNavigate } from 'react-router-dom';
+import { useLiveRefresh } from '../hooks/useLiveRefresh';
 
 const { Text } = Typography;
 
@@ -22,9 +23,9 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
 
-  const fetchNotifications = async () => {
+  const fetchNotifications = async (silent = false) => {
     try {
-      setLoading(true);
+      if (!silent) setLoading(true);
       const res = await notificationApi.getAll();
       if (res.data.success) {
         setNotifications(res.data.notifications);
@@ -32,7 +33,7 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
     } catch (err) {
       console.error(err);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
@@ -41,6 +42,8 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
       fetchNotifications();
     }
   }, [open]);
+
+  useLiveRefresh(() => fetchNotifications(true), 30000, open);
 
   const handleMarkAsRead = async (id: string) => {
     try {

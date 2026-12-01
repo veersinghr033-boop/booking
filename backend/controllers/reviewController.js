@@ -35,17 +35,17 @@ export const addReview = async (req, res, next) => {
       });
     }
 
-    // Check if student has completed or confirmed booking at this hostel
+    // Reviews are only available after checkout.
     const hasBooking = await Booking.findOne({
       hostelId,
       studentId: req.user._id,
-      status: { $in: ['Confirmed', 'Completed'] },
+      status: 'Completed',
     });
 
     if (!hasBooking) {
       return res.status(403).json({
         success: false,
-        message: 'Only students who have booked or stayed at this hostel can leave a review',
+        message: 'Only students with a completed stay can leave a review',
       });
     }
 

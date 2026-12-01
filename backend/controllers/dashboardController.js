@@ -3,6 +3,7 @@ import Hostel from '../models/Hostel.js';
 import Room from '../models/Room.js';
 import Booking from '../models/Booking.js';
 import Payment from '../models/Payment.js';
+import { ACTIVE_BOOKING_STATUSES } from '../utils/bookingLifecycle.js';
 
 // @desc    Get Super Admin Dashboard Analytics
 // @route   GET /api/dashboard/superadmin
@@ -20,7 +21,9 @@ export const getSuperAdminStats = async (req, res, next) => {
 
     const totalBookings = await Booking.countDocuments();
     const pendingBookings = await Booking.countDocuments({ status: 'Pending' });
+    const approvedBookings = await Booking.countDocuments({ status: 'Approved' });
     const confirmedBookings = await Booking.countDocuments({ status: 'Confirmed' });
+    const checkedInBookings = await Booking.countDocuments({ status: 'CheckedIn' });
     const completedBookings = await Booking.countDocuments({ status: 'Completed' });
     const cancelledBookings = await Booking.countDocuments({ status: 'Cancelled' });
 
@@ -95,7 +98,9 @@ export const getSuperAdminStats = async (req, res, next) => {
         bookings: {
           total: totalBookings,
           pending: pendingBookings,
+          approved: approvedBookings,
           confirmed: confirmedBookings,
+          checkedIn: checkedInBookings,
           completed: completedBookings,
           cancelled: cancelledBookings,
         },
@@ -135,17 +140,23 @@ export const getHostelAdminStats = async (req, res, next) => {
     const today = new Date();
     const activeBookings = await Booking.find({
       hostelId: hostel._id,
-      status: { $in: ['Confirmed'] },
+      status: { $in: ['Confirmed', 'CheckedIn'] },
+      paymentStatus: 'Paid',
       checkInDate: { $lte: today },
       checkOutDate: { $gte: today },
     });
-    const occupiedBeds = activeBookings.length;
+    const occupiedBeds = activeBookings.reduce(
+      (total, booking) => total + (booking.bedNumbers?.length || 1),
+      0,
+    );
     const occupancyRate = totalCapacity > 0 ? Math.round((occupiedBeds / totalCapacity) * 100) : 0;
 
     // Booking counts
     const totalBookings = await Booking.countDocuments({ hostelId: hostel._id });
     const pendingBookings = await Booking.countDocuments({ hostelId: hostel._id, status: 'Pending' });
+    const approvedBookings = await Booking.countDocuments({ hostelId: hostel._id, status: 'Approved' });
     const confirmedBookings = await Booking.countDocuments({ hostelId: hostel._id, status: 'Confirmed' });
+    const checkedInBookings = await Booking.countDocuments({ hostelId: hostel._id, status: 'CheckedIn' });
     const completedBookings = await Booking.countDocuments({ hostelId: hostel._id, status: 'Completed' });
     const cancelledBookings = await Booking.countDocuments({ hostelId: hostel._id, status: 'Cancelled' });
 
@@ -178,7 +189,9 @@ export const getHostelAdminStats = async (req, res, next) => {
         bookings: {
           total: totalBookings,
           pending: pendingBookings,
+          approved: approvedBookings,
           confirmed: confirmedBookings,
+          checkedIn: checkedInBookings,
           completed: completedBookings,
           cancelled: cancelledBookings,
         },
@@ -203,7 +216,7 @@ export const getStudentStats = async (req, res, next) => {
     const totalBookings = await Booking.countDocuments({ studentId });
     const activeBookings = await Booking.countDocuments({
       studentId,
-      status: { $in: ['Pending', 'Confirmed'] },
+      status: { $in: ACTIVE_BOOKING_STATUSES },
     });
     const completedBookings = await Booking.countDocuments({
       studentId,

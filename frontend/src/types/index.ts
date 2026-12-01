@@ -64,7 +64,14 @@ export interface Room {
   createdAt?: string;
 }
 
-export type BookingStatus = 'Pending' | 'Confirmed' | 'Rejected' | 'Cancelled' | 'Completed';
+export type BookingStatus =
+  | 'Pending'
+  | 'Approved'
+  | 'Confirmed'
+  | 'CheckedIn'
+  | 'Rejected'
+  | 'Cancelled'
+  | 'Completed';
 export type PaymentStatus = 'Pending' | 'Paid' | 'Failed' | 'Refunded';
 
 export interface StudentDetails {

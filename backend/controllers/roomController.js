@@ -3,6 +3,7 @@ import Hostel from '../models/Hostel.js';
 import Booking from '../models/Booking.js';
 import { processUploadedFile } from '../middleware/uploadMiddleware.js';
 import { getOccupiedBedNumbers } from '../utils/bedAvailability.js';
+import { ACTIVE_BOOKING_STATUSES } from '../utils/bookingLifecycle.js';
 
 // @desc    Get rooms by hostel ID
 // @route   GET /api/rooms/hostel/:hostelId
@@ -93,7 +94,7 @@ export const checkRoomAvailability = async (req, res, next) => {
     // Overlap condition: (existingCheckIn < requestedCheckOut) AND (existingCheckOut > requestedCheckIn)
     const overlappingBookings = await Booking.find({
       roomId: room._id,
-      status: { $in: ['Pending', 'Confirmed'] },
+      status: { $in: ACTIVE_BOOKING_STATUSES },
       $or: [
         {
           checkInDate: { $lt: checkOut },
@@ -272,7 +273,7 @@ export const deleteRoom = async (req, res, next) => {
     // Check if there are active bookings
     const activeBookings = await Booking.countDocuments({
       roomId: room._id,
-      status: { $in: ['Pending', 'Confirmed'] },
+      status: { $in: ACTIVE_BOOKING_STATUSES },
     });
 
     if (activeBookings > 0) {

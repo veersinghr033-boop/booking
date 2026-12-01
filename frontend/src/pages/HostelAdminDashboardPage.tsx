@@ -36,6 +36,7 @@ import {
   Alert,
 } from 'antd';
 import dayjs from 'dayjs';
+import { useLiveRefresh } from '../hooks/useLiveRefresh';
 
 export const HostelAdminDashboardPage: React.FC = () => {
   const { user } = useAuth();
@@ -64,9 +65,9 @@ export const HostelAdminDashboardPage: React.FC = () => {
   const [selectedBookingForReject, setSelectedBookingForReject] = useState<string | null>(null);
   const [rejectReason, setRejectReason] = useState<string>('');
 
-  const fetchHostelAdminData = async () => {
+  const fetchHostelAdminData = async (silent = false) => {
     try {
-      setLoading(true);
+      if (!silent) setLoading(true);
       const [dashRes, hostelRes, bookingsRes] = await Promise.all([
         dashboardApi.getHostelAdminStats(),
         hostelApi.getMyHostel(),
@@ -85,15 +86,17 @@ export const HostelAdminDashboardPage: React.FC = () => {
       }
     } catch (err) {
       console.error(err);
-      message.error('Failed to load hostel administration dashboard');
+      if (!silent) message.error('Failed to load hostel administration dashboard');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
   useEffect(() => {
     fetchHostelAdminData();
   }, []);
+
+  useLiveRefresh(() => fetchHostelAdminData(true), 30000);
 
   // Room create / edit
   const handleOpenRoomModal = (room?: Room) => {
@@ -163,22 +166,38 @@ export const HostelAdminDashboardPage: React.FC = () => {
   };
 
   // Booking status changes
-  const handleUpdateBookingStatus = async (bookingId: string, status: string, extra?: any) => {
+  const handleUpdateBookingStatus = async (
+    bookingId: string,
+    status: string,
+    rejectionReason?: string,
+  ) => {
     try {
-      const payload: any = { status, ...extra };
+      const payload = { status, ...(rejectionReason ? { rejectionReason } : {}) };
       const res = await bookingApi.updateStatus(bookingId, payload);
       if (res.data.success) {
         message.success(`Booking status changed to ${status}`);
         fetchHostelAdminData();
+        return true;
       }
+      return false;
     } catch (err: any) {
       message.error(err.response?.data?.message || 'Failed to update status');
+      return false;
     }
   };
 
   const handleRejectBooking = async () => {
     if (!selectedBookingForReject) return;
-    await handleUpdateBookingStatus(selectedBookingForReject, 'Rejected', { rejectionReason: rejectReason });
+    if (!rejectReason.trim()) {
+      message.error('A rejection reason is required');
+      return;
+    }
+    const updated = await handleUpdateBookingStatus(
+      selectedBookingForReject,
+      'Rejected',
+      rejectReason.trim(),
+    );
+    if (!updated) return;
     setRejectModalOpen(false);
     setRejectReason('');
     setSelectedBookingForReject(null);
@@ -253,6 +272,10 @@ export const HostelAdminDashboardPage: React.FC = () => {
         return <Tag color="success">CONFIRMED</Tag>;
       case 'Pending':
         return <Tag color="warning">PENDING APPROVAL</Tag>;
+      case 'Approved':
+        return <Tag color="processing">APPROVED — AWAITING PAYMENT</Tag>;
+      case 'CheckedIn':
+        return <Tag color="blue">CHECKED IN</Tag>;
       case 'Completed':
         return <Tag color="processing">CHECKED OUT (COMPLETED)</Tag>;
       case 'Cancelled':
@@ -555,16 +578,17 @@ export const HostelAdminDashboardPage: React.FC = () => {
                                     <Button
                                       size="small"
                                       type="primary"
-                                      onClick={() => handleUpdateBookingStatus(b._id, 'Confirmed')}
+                                      onClick={() => handleUpdateBookingStatus(b._id, 'Approved')}
                                       className="rounded-lg bg-emerald-600 hover:bg-emerald-700 text-xs font-bold"
                                     >
-                                      Accept
+                                      Approve
                                     </Button>
                                     <Button
                                       size="small"
                                       danger
                                       onClick={() => {
                                         setSelectedBookingForReject(b._id);
+                                        setRejectReason('');
                                         setRejectModalOpen(true);
                                       }}
                                       className="rounded-lg text-xs font-bold"
@@ -574,26 +598,42 @@ export const HostelAdminDashboardPage: React.FC = () => {
                                   </>
                                 )}
 
-                                {b.status === 'Confirmed' && (
-                                  <>
-                                    {!b.checkInActual ? (
-                                      <Button
-                                        size="small"
-                                        onClick={() => handleUpdateBookingStatus(b._id, 'Confirmed', { checkInActual: new Date() })}
-                                        className="rounded-lg text-xs font-semibold bg-indigo-50 text-indigo-700 border-indigo-200"
-                                      >
-                                        Mark Checked-In
-                                      </Button>
-                                    ) : (
-                                      <Button
-                                        size="small"
-                                        onClick={() => handleUpdateBookingStatus(b._id, 'Completed', { checkOutActual: new Date() })}
-                                        className="rounded-lg text-xs font-semibold bg-emerald-50 text-emerald-700 border-emerald-200"
-                                      >
-                                        Mark Check-Out
-                                      </Button>
-                                    )}
-                                  </>
+                                {b.status === 'Confirmed' && b.paymentStatus === 'Paid' && (
+                                  b.checkInActual ? (
+                                    <Button
+                                      size="small"
+                                      onClick={() => handleUpdateBookingStatus(b._id, 'Completed')}
+                                      className="rounded-lg text-xs font-semibold bg-emerald-50 text-emerald-700 border-emerald-200"
+                                    >
+                                      Mark Check-Out
+                                    </Button>
+                                  ) : (
+                                    <Button
+                                      size="small"
+                                      onClick={() => handleUpdateBookingStatus(b._id, 'CheckedIn')}
+                                      className="rounded-lg text-xs font-semibold bg-indigo-50 text-indigo-700 border-indigo-200"
+                                    >
+                                      Mark Checked-In
+                                    </Button>
+                                  )
+                                )}
+
+                                {b.status === 'CheckedIn' && (
+                                  <Button
+                                    size="small"
+                                    onClick={() => handleUpdateBookingStatus(b._id, 'Completed')}
+                                    className="rounded-lg text-xs font-semibold bg-emerald-50 text-emerald-700 border-emerald-200"
+                                  >
+                                    Mark Check-Out
+                                  </Button>
+                                )}
+
+                                {b.status === 'Approved' && (
+                                  <span className="text-xs text-slate-400">Waiting for student payment</span>
+                                )}
+
+                                {b.status === 'Confirmed' && b.paymentStatus !== 'Paid' && (
+                                  <span className="text-xs text-slate-400">Waiting for payment</span>
                                 )}
                               </td>
                             </tr>
@@ -873,7 +913,7 @@ export const HostelAdminDashboardPage: React.FC = () => {
         title="Decline Booking Request"
         onOk={handleRejectBooking}
         okText="Decline Booking"
-        okButtonProps={{ danger: true }}
+        okButtonProps={{ danger: true, disabled: !rejectReason.trim() }}
       >
         <p className="text-xs text-slate-500 mb-3">
           Please provide a reason to notify the student why their booking could not be accommodated:

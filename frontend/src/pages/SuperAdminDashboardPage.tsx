@@ -34,6 +34,7 @@ import {
   Select,
 } from 'antd';
 import dayjs from 'dayjs';
+import { useLiveRefresh } from '../hooks/useLiveRefresh';
 
 export const SuperAdminDashboardPage: React.FC = () => {
   const { user } = useAuth();
@@ -55,9 +56,9 @@ export const SuperAdminDashboardPage: React.FC = () => {
   const [selectedHostelId, setSelectedHostelId] = useState<string | null>(null);
   const [rejectReason, setRejectReason] = useState<string>('');
 
-  const fetchAdminData = async () => {
+  const fetchAdminData = async (silent = false) => {
     try {
-      setLoading(true);
+      if (!silent) setLoading(true);
       const [statsRes, hostelsRes, usersRes, bookingsRes, paymentsRes] = await Promise.all([
         dashboardApi.getSuperAdminStats(),
         hostelApi.getAllForAdmin({ limit: 100 }),
@@ -73,15 +74,17 @@ export const SuperAdminDashboardPage: React.FC = () => {
       if (paymentsRes.data.success) setPayments(paymentsRes.data.payments);
     } catch (err) {
       console.error(err);
-      message.error('Failed to load Super Admin dashboard');
+      if (!silent) message.error('Failed to load Super Admin dashboard');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
   useEffect(() => {
     fetchAdminData();
   }, []);
+
+  useLiveRefresh(() => fetchAdminData(true), 30000);
 
   // Approve / Reject Hostel
   const handleHostelStatus = async (hostelId: string, status: string, reason?: string) => {
@@ -468,7 +471,19 @@ export const SuperAdminDashboardPage: React.FC = () => {
                           </td>
                           <td className="py-3 px-3 font-bold text-slate-900">₹{b.totalAmount.toLocaleString()}</td>
                           <td className="py-3 px-3">
-                            <Tag color={b.status === 'Confirmed' ? 'green' : b.status === 'Pending' ? 'orange' : 'default'}>
+                            <Tag
+                              color={
+                                b.status === 'Confirmed'
+                                  ? 'green'
+                                  : b.status === 'CheckedIn'
+                                  ? 'blue'
+                                  : b.status === 'Approved'
+                                  ? 'processing'
+                                  : b.status === 'Pending'
+                                  ? 'orange'
+                                  : 'default'
+                              }
+                            >
                               {b.status.toUpperCase()}
                             </Tag>
                           </td>

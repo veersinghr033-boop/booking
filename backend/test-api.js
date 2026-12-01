@@ -43,7 +43,7 @@ async function runSelfTest() {
   const checkOut = new Date(existingBooking.checkOutDate);
   const overlapping = await Booking.find({
     roomId: existingBooking.roomId,
-    status: { $in: ['Pending', 'Confirmed'] },
+    status: { $in: ['Pending', 'Approved', 'Confirmed', 'CheckedIn'] },
     checkInDate: { $lt: checkOut },
     checkOutDate: { $gt: checkIn },
   });

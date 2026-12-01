@@ -4,8 +4,6 @@ import { hostelApi, reviewApi } from '../services/api';
 import { Hostel, Room, Review } from '../types';
 import { RoomCard } from '../components/RoomCard';
 import { BookingModal } from '../components/BookingModal';
-import { PaymentModal } from '../components/PaymentModal';
-import { ReceiptModal } from '../components/ReceiptModal';
 import { ReviewModal } from '../components/ReviewModal';
 import { useAuth } from '../context/AuthContext';
 import {
@@ -24,6 +22,7 @@ import {
   ArrowLeft,
 } from 'lucide-react';
 import { Button, Spin, Tag, Rate, Avatar, message } from 'antd';
+import { useLiveRefresh } from '../hooks/useLiveRefresh';
 
 export const HostelDetailsPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -38,16 +37,12 @@ export const HostelDetailsPage: React.FC = () => {
   // Modals
   const [selectedRoom, setSelectedRoom] = useState<Room | null>(null);
   const [bookingModalOpen, setBookingModalOpen] = useState<boolean>(false);
-  const [createdBooking, setCreatedBooking] = useState<any | null>(null);
-  const [paymentModalOpen, setPaymentModalOpen] = useState<boolean>(false);
-  const [paidReceipt, setPaidReceipt] = useState<any | null>(null);
-  const [receiptModalOpen, setReceiptModalOpen] = useState<boolean>(false);
   const [reviewModalOpen, setReviewModalOpen] = useState<boolean>(false);
 
-  const fetchHostelData = async () => {
+  const fetchHostelData = async (silent = false) => {
     if (!id) return;
     try {
-      setLoading(true);
+      if (!silent) setLoading(true);
       const [hostelRes, reviewRes] = await Promise.all([
         hostelApi.getById(id),
         reviewApi.getByHostel(id),
@@ -62,15 +57,17 @@ export const HostelDetailsPage: React.FC = () => {
       }
     } catch (err) {
       console.error(err);
-      message.error('Hostel details could not be loaded');
+      if (!silent) message.error('Hostel details could not be loaded');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
   useEffect(() => {
     fetchHostelData();
   }, [id]);
+
+  useLiveRefresh(() => fetchHostelData(true), 30000, Boolean(id));
 
   const handleSelectBooking = (room: Room) => {
     if (!isAuthenticated) {
@@ -86,15 +83,8 @@ export const HostelDetailsPage: React.FC = () => {
     setBookingModalOpen(true);
   };
 
-  const handleBookingSuccess = (booking: any) => {
-    setCreatedBooking(booking);
-    setPaymentModalOpen(true);
-  };
-
-  const handlePaymentSuccess = (payment: any) => {
-    setPaidReceipt(payment);
-    setReceiptModalOpen(true);
-    fetchHostelData(); // refresh reviews/rooms
+  const handleBookingSuccess = () => {
+    navigate('/student');
   };
 
   if (loading) {
@@ -393,21 +383,6 @@ export const HostelDetailsPage: React.FC = () => {
           onBookingSuccess={handleBookingSuccess}
         />
       )}
-
-      {/* Payment Checkout Modal */}
-      <PaymentModal
-        open={paymentModalOpen}
-        booking={createdBooking}
-        onClose={() => setPaymentModalOpen(false)}
-        onPaymentSuccess={handlePaymentSuccess}
-      />
-
-      {/* Receipt Modal */}
-      <ReceiptModal
-        open={receiptModalOpen}
-        receiptData={paidReceipt}
-        onClose={() => setReceiptModalOpen(false)}
-      />
 
       {/* Review Modal */}
       <ReviewModal

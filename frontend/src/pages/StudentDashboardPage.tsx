@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { Tabs, Tag, Button, Spin, Empty, message, Popconfirm } from 'antd';
 import dayjs from 'dayjs';
+import { useLiveRefresh } from '../hooks/useLiveRefresh';
 
 export const StudentDashboardPage: React.FC = () => {
   const { user } = useAuth();
@@ -38,9 +39,9 @@ export const StudentDashboardPage: React.FC = () => {
   const [reviewHostel, setReviewHostel] = useState<{ id: string; name: string } | null>(null);
   const [reviewModalOpen, setReviewModalOpen] = useState<boolean>(false);
 
-  const fetchDashboardData = async () => {
+  const fetchDashboardData = async (silent = false) => {
     try {
-      setLoading(true);
+      if (!silent) setLoading(true);
       const [statsRes, bookingsRes, paymentsRes] = await Promise.all([
         dashboardApi.getStudentStats(),
         bookingApi.getMyBookings(),
@@ -52,15 +53,17 @@ export const StudentDashboardPage: React.FC = () => {
       if (paymentsRes.data.success) setPayments(paymentsRes.data.payments);
     } catch (err) {
       console.error(err);
-      message.error('Failed to load student dashboard data');
+      if (!silent) message.error('Failed to load student dashboard data');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
   useEffect(() => {
     fetchDashboardData();
   }, []);
+
+  useLiveRefresh(() => fetchDashboardData(true), 30000);
 
   const handleCancelBooking = async (bookingId: string) => {
     try {
@@ -92,6 +95,10 @@ export const StudentDashboardPage: React.FC = () => {
         return <Tag color="success" className="font-bold">CONFIRMED</Tag>;
       case 'Pending':
         return <Tag color="warning" className="font-bold">PENDING APPROVAL</Tag>;
+      case 'Approved':
+        return <Tag color="processing" className="font-bold">APPROVED — PAYMENT REQUIRED</Tag>;
+      case 'CheckedIn':
+        return <Tag color="blue" className="font-bold">CHECKED IN</Tag>;
       case 'Completed':
         return <Tag color="processing" className="font-bold">COMPLETED STAY</Tag>;
       case 'Cancelled':
@@ -252,6 +259,9 @@ export const StudentDashboardPage: React.FC = () => {
                               {dayjs(b.checkInDate).format('DD MMM YYYY')} – {dayjs(b.checkOutDate).format('DD MMM YYYY')} ({b.totalDays} Days)
                             </span>
                           </div>
+                          {b.status === 'Rejected' && b.rejectionReason && (
+                            <p className="text-xs text-rose-600">Reason: {b.rejectionReason}</p>
+                          )}
                         </div>
 
                         {/* Price & Actions */}
@@ -264,8 +274,9 @@ export const StudentDashboardPage: React.FC = () => {
                           </div>
 
                           <div className="flex items-center gap-2">
-                            {/* Pay button if not paid and not cancelled */}
-                            {b.paymentStatus !== 'Paid' && b.status !== 'Cancelled' && b.status !== 'Rejected' && (
+                            {/* Payment is available only after admin approval */}
+                            {b.paymentStatus !== 'Paid' &&
+                              (b.status === 'Approved' || b.status === 'Confirmed') && (
                               <Button
                                 type="primary"
                                 onClick={() => {
@@ -291,7 +302,7 @@ export const StudentDashboardPage: React.FC = () => {
                             )}
 
                             {/* Write Review if confirmed or completed */}
-                            {(b.status === 'Confirmed' || b.status === 'Completed') && (
+                            {b.status === 'Completed' && (
                               <Button
                                 type="default"
                                 icon={<Star className="w-4 h-4 text-amber-500" />}
@@ -306,7 +317,9 @@ export const StudentDashboardPage: React.FC = () => {
                             )}
 
                             {/* Cancel Booking option */}
-                            {b.status !== 'Cancelled' && b.status !== 'Completed' && (
+                            {b.status !== 'Cancelled' &&
+                              b.status !== 'Completed' &&
+                              b.status !== 'CheckedIn' && (
                               <Popconfirm
                                 title="Cancel this booking?"
                                 description="Are you sure you want to cancel this reservation request?"

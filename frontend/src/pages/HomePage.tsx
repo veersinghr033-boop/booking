@@ -17,6 +17,7 @@ import {
   Star,
 } from 'lucide-react';
 import { Select, Button, Spin } from 'antd';
+import { useLiveRefresh } from '../hooks/useLiveRefresh';
 
 export const HomePage: React.FC = () => {
   const navigate = useNavigate();
@@ -28,22 +29,25 @@ export const HomePage: React.FC = () => {
   const [genderType, setGenderType] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
 
-  useEffect(() => {
-    const fetchHostels = async () => {
-      try {
-        setLoading(true);
-        const res = await hostelApi.getAll({ limit: 6 });
-        if (res.data.success) {
-          setFeaturedHostels(res.data.hostels);
-        }
-      } catch (err) {
-        console.error(err);
-      } finally {
-        setLoading(false);
+  const fetchHostels = async (silent = false) => {
+    try {
+      if (!silent) setLoading(true);
+      const res = await hostelApi.getAll({ limit: 6 });
+      if (res.data.success) {
+        setFeaturedHostels(res.data.hostels);
       }
-    };
+    } catch (err) {
+      console.error(err);
+    } finally {
+      if (!silent) setLoading(false);
+    }
+  };
+
+  useEffect(() => {
     fetchHostels();
   }, []);
+
+  useLiveRefresh(() => fetchHostels(true), 30000);
 
   const handleSearch = () => {
     const params = new URLSearchParams();

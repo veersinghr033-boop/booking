@@ -5,6 +5,7 @@ import { Hostel } from '../types';
 import { HostelCard } from '../components/HostelCard';
 import { Search, Filter, RotateCcw, Building2, SlidersHorizontal, MapPin } from 'lucide-react';
 import { Input, Select, Slider, Checkbox, Button, Spin, Empty, Pagination } from 'antd';
+import { useLiveRefresh } from '../hooks/useLiveRefresh';
 
 export const HostelsPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -34,9 +35,9 @@ export const HostelsPage: React.FC = () => {
     'Gym & Fitness Zone',
   ];
 
-  const fetchHostels = async () => {
+  const fetchHostels = async (silent = false) => {
     try {
-      setLoading(true);
+      if (!silent) setLoading(true);
       const params: any = {
         page,
         limit,
@@ -58,13 +59,15 @@ export const HostelsPage: React.FC = () => {
     } catch (err) {
       console.error(err);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
   useEffect(() => {
     fetchHostels();
   }, [page, city, genderType, sortBy, selectedAmenities]);
+
+  useLiveRefresh(() => fetchHostels(true), 30000);
 
   const handleApplySearch = () => {
     setPage(1);

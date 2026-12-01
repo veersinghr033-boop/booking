@@ -95,7 +95,7 @@ export const bookingApi = {
   getHostelBookings: (params?: any) => api.get('/bookings/hostel', { params }),
   getMyBookings: () => api.get('/bookings/my'),
   getById: (id: string) => api.get(`/bookings/${id}`),
-  updateStatus: (id: string, data: { status: string; rejectionReason?: string; checkInActual?: string; checkOutActual?: string }) =>
+  updateStatus: (id: string, data: { status: string; rejectionReason?: string }) =>
     api.patch(`/bookings/${id}/status`, data),
   cancel: (id: string, data?: { cancellationReason?: string }) =>
     api.post(`/bookings/${id}/cancel`, data),

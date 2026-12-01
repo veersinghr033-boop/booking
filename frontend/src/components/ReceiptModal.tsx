@@ -1,6 +1,6 @@
-import React from 'react';
-import { Modal, Button, Divider, Tag } from 'antd';
-import { Building2, Printer, CheckCircle2, Download, ShieldCheck } from 'lucide-react';
+import React, { useEffect } from 'react';
+import { Modal, Button, Tag } from 'antd';
+import { Building2, Printer, ShieldCheck } from 'lucide-react';
 import dayjs from 'dayjs';
 
 interface ReceiptModalProps {
@@ -14,6 +14,14 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
   receiptData,
   onClose,
 }) => {
+  useEffect(() => {
+    if (!open || !receiptData) return;
+
+    const closeAfterPrint = () => onClose();
+    window.addEventListener('afterprint', closeAfterPrint);
+    return () => window.removeEventListener('afterprint', closeAfterPrint);
+  }, [open, receiptData, onClose]);
+
   if (!receiptData) return null;
 
   const handlePrint = () => {
@@ -32,6 +40,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
       width={640}
       centered
       className="receipt-modal"
+      wrapClassName="receipt-modal-wrap"
     >
       <div id="printable-receipt" className="p-4 sm:p-6 bg-white">
         

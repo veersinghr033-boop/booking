@@ -6,10 +6,15 @@ import morgan from 'morgan';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import mongoose from 'mongoose';
+import { createServer } from 'node:http';
+import jwt from 'jsonwebtoken';
+import { Server as SocketIOServer } from 'socket.io';
 
 import { connectDB } from './config/db.js';
 import { seedData } from './seed.js';
 import { notFound, errorHandler } from './middleware/errorMiddleware.js';
+import User from './models/User.js';
+import { emitRealtimeUpdate, setRealtimeServer } from './utils/realtime.js';
 
 // Route Imports
 import authRoutes from './routes/authRoutes.js';
@@ -92,6 +97,24 @@ app.use(async (req, res, next) => {
   next();
 });
 
+app.use('/api', (req, res, next) => {
+  const isMutation = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method);
+  const excludedPaths = ['/auth/login', '/auth/register', '/auth/logout'];
+
+  if (!isMutation || excludedPaths.includes(req.path)) {
+    return next();
+  }
+
+  res.once('finish', () => {
+    if (res.statusCode >= 200 && res.statusCode < 300) {
+      const resource = req.path.split('/').filter(Boolean)[0] || 'app';
+      emitRealtimeUpdate(resource);
+    }
+  });
+
+  next();
+});
+
 // API Routes
 app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);
@@ -107,14 +130,48 @@ app.use('/api/notifications', notificationRoutes);
 app.use(notFound);
 app.use(errorHandler);
 
-const PORT = process.env.PORT || 5000;
+const PORT = process.env.PORT || 5001;
 
 // Start Server (only if not running inside Vercel serverless)
 const startServer = async () => {
   try {
     await connectDB();
     await seedData(true);
-    app.listen(PORT, () => {
+    const httpServer = createServer(app);
+    const io = new SocketIOServer(httpServer, {
+      cors: {
+        origin: allowedOrigins,
+        credentials: true,
+      },
+    });
+
+    io.use(async (socket, next) => {
+      try {
+        const token = socket.handshake.auth?.token;
+        if (typeof token !== 'string' || !token) {
+          return next(new Error('Authentication required'));
+        }
+
+        const secret = process.env.JWT_SECRET || 'fallback_secret_for_hostel_dev_2026';
+        const decoded = jwt.verify(token, secret);
+        if (typeof decoded === 'string' || !decoded.id) {
+          return next(new Error('Invalid authentication token'));
+        }
+
+        const user = await User.findById(decoded.id).select('_id isActive');
+        if (!user || !user.isActive) {
+          return next(new Error('User is not authorized'));
+        }
+
+        next();
+      } catch {
+        next(new Error('Invalid or expired authentication token'));
+      }
+    });
+
+    setRealtimeServer(io);
+
+    httpServer.listen(PORT, () => {
       console.log(`🚀 Hostel Booking API Server running on port ${PORT} [${process.env.NODE_ENV || 'development'}]`);
       console.log(`🌐 Health check available at http://localhost:${PORT}/api/health`);
     });

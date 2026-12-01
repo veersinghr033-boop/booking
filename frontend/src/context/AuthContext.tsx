@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { User } from '../types';
 import { authApi } from '../services/api';
+import { connectRealtime, disconnectRealtime } from '../services/realtime';
 
 interface AuthContextType {
   user: User | null;
@@ -25,6 +26,32 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   });
   const [token, setToken] = useState<string | null>(() => localStorage.getItem('token'));
   const [loading, setLoading] = useState<boolean>(true);
+
+  useEffect(() => {
+    if (!token) {
+      disconnectRealtime();
+      return;
+    }
+
+    const socket = connectRealtime(token);
+    if (!socket) return;
+
+    const onDataUpdated = (detail: { resource: string }) => {
+      window.dispatchEvent(new CustomEvent('app:data-updated', { detail }));
+    };
+    const onConnectionError = (error: Error) => {
+      console.warn('Real-time updates unavailable; periodic refresh remains active.', error.message);
+    };
+
+    socket.on('app:data-updated', onDataUpdated);
+    socket.once('connect_error', onConnectionError);
+
+    return () => {
+      socket.off('app:data-updated', onDataUpdated);
+      socket.off('connect_error', onConnectionError);
+      disconnectRealtime(socket);
+    };
+  }, [token]);
 
   // Initialize and verify user on mount
   useEffect(() => {
