@@ -116,6 +116,9 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
       open={open}
       width={420}
     >
+      <p className="mb-3 text-xs text-slate-400">
+        Read notifications are removed after 5 hours.
+      </p>
       <List
         loading={loading}
         dataSource={notifications}

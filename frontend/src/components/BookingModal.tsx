@@ -6,6 +6,10 @@ import { roomApi, bookingApi } from '../services/api';
 import dayjs, { Dayjs } from 'dayjs';
 import { Calendar, Shield, CreditCard, CheckCircle2, AlertTriangle, ArrowRight } from 'lucide-react';
 import { useLiveRefresh } from '../hooks/useLiveRefresh';
+import {
+  calculateCalendarMonthPrice,
+  getCalendarMonthDailyRates,
+} from '../utils/pricing';
 
 const { RangePicker } = DatePicker;
 
@@ -80,8 +84,8 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     try {
       if (!silent) setCheckingAvailability(true);
       const res = await roomApi.checkAvailability(room._id, {
-        checkInDate: checkInDate.toISOString(),
-        checkOutDate: checkOutDate.toISOString(),
+        checkInDate: checkInDate.format(),
+        checkOutDate: checkOutDate.format(),
       });
       setAvailabilityStatus(res.data);
       if (clearSelection) {
@@ -115,15 +119,27 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     ? Math.max(1, dateRange[1].diff(dateRange[0], 'day'))
     : 0;
 
-  let calculatedPrice = 0;
-  if (totalDays >= 30) {
-    const months = Math.floor(totalDays / 30);
-    const remDays = totalDays % 30;
-    calculatedPrice = (months * room.pricePerMonth) + (remDays * room.pricePerDay);
-  } else {
-    calculatedPrice = totalDays * room.pricePerDay;
-  }
-  calculatedPrice *= selectedBedNumbers.length;
+  const pricePerBed = dateRange[0]
+    ? calculateCalendarMonthPrice(room.pricePerMonth, dateRange[0], totalDays)
+    : 0;
+  const calculatedPrice =
+    Math.round((pricePerBed * selectedBedNumbers.length + Number.EPSILON) * 100) / 100;
+  const dailyRates = dateRange[0] && totalDays > 0
+    ? getCalendarMonthDailyRates(room.pricePerMonth, dateRange[0], totalDays)
+    : [];
+  const distinctDailyRates = Array.from(new Set(dailyRates.map(({ rate }) => rate))).sort(
+    (a, b) => a - b
+  );
+  const dailyRateSummary =
+    distinctDailyRates.length === 0
+      ? 'Select dates to see the daily rate'
+      : distinctDailyRates.length === 1
+      ? `₹${distinctDailyRates[0].toLocaleString(undefined, { maximumFractionDigits: 2 })}/day`
+      : `₹${distinctDailyRates[0].toLocaleString(undefined, {
+          maximumFractionDigits: 2,
+        })} - ₹${distinctDailyRates[distinctDailyRates.length - 1].toLocaleString(undefined, {
+          maximumFractionDigits: 2,
+        })}/day (varies by month)`;
 
   const handleSubmitBooking = async () => {
     if (!isAuthenticated) {
@@ -158,8 +174,8 @@ export const BookingModal: React.FC<BookingModalProps> = ({
         hostelId: hostel._id,
         roomId: room._id,
         bedNumbers: selectedBedNumbers,
-        checkInDate: checkInDate.toISOString(),
-        checkOutDate: checkOutDate.toISOString(),
+        checkInDate: checkInDate.format(),
+        checkOutDate: checkOutDate.format(),
         studentDetails: {
           name: studentName,
           email: studentEmail,
@@ -419,13 +435,15 @@ export const BookingModal: React.FC<BookingModalProps> = ({
               <span className="font-semibold text-slate-800">{totalDays} Nights / Days</span>
             </div>
             <div className="flex justify-between text-xs text-slate-600">
-              <span>Daily Rate per Bed</span>
-              <span className="font-semibold text-slate-800">₹{room.pricePerDay} / day</span>
+              <span>Daily rate per bed</span>
+              <span className="font-semibold text-slate-800">
+                {dailyRateSummary}
+              </span>
             </div>
             <div className="flex justify-between text-xs text-slate-600">
-              <span>Selected Beds</span>
+              <span>Number of beds</span>
               <span className="font-semibold text-slate-800">
-                {selectedBedNumbers.length > 0 ? selectedBedNumbers.join(', ') : 'None'}
+                {selectedBedNumbers.length} bed{selectedBedNumbers.length === 1 ? '' : 's'}
               </span>
             </div>
             <div className="flex justify-between text-xs text-slate-600">
@@ -435,7 +453,9 @@ export const BookingModal: React.FC<BookingModalProps> = ({
             <Divider className="my-2 border-indigo-200" />
             <div className="flex justify-between items-center">
               <span className="text-sm font-bold text-slate-900">Total Calculated Amount</span>
-              <span className="text-2xl font-black text-indigo-700">₹{calculatedPrice.toLocaleString()}</span>
+              <span className="text-2xl font-black text-indigo-700">
+                ₹{calculatedPrice.toLocaleString(undefined, { maximumFractionDigits: 2 })}
+              </span>
             </div>
           </div>
         </div>

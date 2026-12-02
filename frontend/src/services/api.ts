@@ -7,9 +7,6 @@ const api = axios.create({
       ? 'https://booking-murex-three.vercel.app/api'
       : '/api'),
   withCredentials: true,
-  headers: {
-    'Content-Type': 'application/json',
-  },
 });
 
 // Request Interceptor: Attach token if stored
@@ -48,16 +45,14 @@ export const authApi = {
   register: (data: any) => api.post('/auth/register', data),
   logout: () => api.post('/auth/logout'),
   getMe: () => api.get('/auth/me'),
-  updateProfile: (formData: FormData) =>
-    api.put('/auth/profile', formData, {
-      headers: { 'Content-Type': 'multipart/form-data' },
-    }),
+  updateProfile: (formData: FormData) => api.put('/auth/profile', formData),
   changePassword: (data: any) => api.put('/auth/change-password', data),
 };
 
 // Hostel Services
 export const hostelApi = {
   getAll: (params?: any) => api.get('/hostels', { params }),
+  getCities: () => api.get('/hostels/cities'),
   getAllForAdmin: (params?: any) => api.get('/hostels/admin/all', { params }),
   getById: (id: string) => api.get(`/hostels/${id}`),
   getMyHostel: () => api.get('/hostels/my/hostel'),
@@ -66,10 +61,7 @@ export const hostelApi = {
   delete: (id: string) => api.delete(`/hostels/${id}`),
   updateStatus: (id: string, data: { status: string; rejectionReason?: string }) =>
     api.patch(`/hostels/${id}/status`, data),
-  uploadImages: (id: string, formData: FormData) =>
-    api.post(`/hostels/${id}/images`, formData, {
-      headers: { 'Content-Type': 'multipart/form-data' },
-    }),
+  uploadImages: (id: string, formData: FormData) => api.post(`/hostels/${id}/images`, formData),
 };
 
 // Room Services
@@ -82,10 +74,7 @@ export const roomApi = {
   create: (data: any) => api.post('/rooms', data),
   update: (id: string, data: any) => api.put(`/rooms/${id}`, data),
   delete: (id: string) => api.delete(`/rooms/${id}`),
-  uploadImages: (id: string, formData: FormData) =>
-    api.post(`/rooms/${id}/images`, formData, {
-      headers: { 'Content-Type': 'multipart/form-data' },
-    }),
+  uploadImages: (id: string, formData: FormData) => api.post(`/rooms/${id}/images`, formData),
 };
 
 // Booking Services

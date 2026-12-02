@@ -56,7 +56,6 @@ export interface Room {
   capacity: number;
   occupiedBeds: number;
   pricePerMonth: number;
-  pricePerDay: number;
   amenities: string[];
   images: string[];
   status: RoomStatus;
@@ -139,6 +138,7 @@ export interface NotificationItem {
   message: string;
   type: 'booking' | 'payment' | 'hostel' | 'system';
   isRead: boolean;
+  readAt?: string;
   link?: string;
   createdAt: string;
 }

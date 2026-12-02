@@ -3,6 +3,24 @@ import Room from '../models/Room.js';
 import User from '../models/User.js';
 import Notification from '../models/Notification.js';
 import { processUploadedFile } from '../middleware/uploadMiddleware.js';
+import { getUnlistedAmenities, parseAmenities } from '../utils/amenityValidation.js';
+
+const applyLowestRoomPrices = async (hostels) => {
+  if (hostels.length === 0) return;
+
+  const roomPrices = await Room.aggregate([
+    { $match: { hostelId: { $in: hostels.map((hostel) => hostel._id) } } },
+    { $group: { _id: '$hostelId', startingPrice: { $min: '$pricePerMonth' } } },
+  ]);
+  const priceByHostelId = new Map(
+    roomPrices.map(({ _id, startingPrice }) => [_id.toString(), startingPrice])
+  );
+
+  hostels.forEach((hostel) => {
+    const lowestRoomPrice = priceByHostelId.get(hostel._id.toString());
+    if (lowestRoomPrice !== undefined) hostel.startingPrice = lowestRoomPrice;
+  });
+};
 
 // @desc    Get all hostels with filters, search, and pagination
 // @route   GET /api/hostels
@@ -48,12 +66,6 @@ export const getAllHostels = async (req, res, next) => {
       query.amenities = { $all: amenitiesList };
     }
 
-    if (minPrice || maxPrice) {
-      query.startingPrice = {};
-      if (minPrice) query.startingPrice.$gte = Number(minPrice);
-      if (maxPrice) query.startingPrice.$lte = Number(maxPrice);
-    }
-
     if (search) {
       query.$or = [
         { name: { $regex: search, $options: 'i' } },
@@ -69,21 +81,83 @@ export const getAllHostels = async (req, res, next) => {
     else if (sortBy === 'rating') sortOptions.rating = -1;
     else sortOptions[sortBy] = order === 'asc' ? 1 : -1;
 
-    const total = await Hostel.countDocuments(query);
-    const hostels = await Hostel.find(query)
-      .populate('adminId', 'name email phone avatar')
-      .sort(sortOptions)
-      .skip((page - 1) * limit)
-      .limit(Number(limit));
+    const pageNumber = Math.max(Number(page) || 1, 1);
+    const pageSize = Math.max(Number(limit) || 12, 1);
+    const hasMinPrice = minPrice !== undefined && minPrice !== '';
+    const hasMaxPrice = maxPrice !== undefined && maxPrice !== '';
+    const sortByRoomPrice = sortBy === 'priceAsc' || sortBy === 'priceDesc';
+    const filterByRoomPrice = hasMinPrice || hasMaxPrice;
+    let total;
+    let hostels;
+
+    if (filterByRoomPrice || sortByRoomPrice) {
+      const allMatchingHostels = await Hostel.find(query)
+        .populate('adminId', 'name email phone avatar')
+        .sort(sortOptions);
+      await applyLowestRoomPrices(allMatchingHostels);
+
+      const filteredHostels = allMatchingHostels.filter((hostel) => {
+        const price = hostel.startingPrice;
+        return (
+          (!hasMinPrice || price >= Number(minPrice)) &&
+          (!hasMaxPrice || price <= Number(maxPrice))
+        );
+      });
+
+      if (sortByRoomPrice) {
+        const direction = sortBy === 'priceAsc' ? 1 : -1;
+        filteredHostels.sort(
+          (a, b) =>
+            direction * (a.startingPrice - b.startingPrice) ||
+            new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+        );
+      }
+
+      total = filteredHostels.length;
+      hostels = filteredHostels.slice((pageNumber - 1) * pageSize, pageNumber * pageSize);
+    } else {
+      total = await Hostel.countDocuments(query);
+      hostels = await Hostel.find(query)
+        .populate('adminId', 'name email phone avatar')
+        .sort(sortOptions)
+        .skip((pageNumber - 1) * pageSize)
+        .limit(pageSize);
+
+      await applyLowestRoomPrices(hostels);
+    }
 
     res.status(200).json({
       success: true,
       count: hostels.length,
       total,
-      totalPages: Math.ceil(total / limit),
-      currentPage: Number(page),
+      totalPages: Math.ceil(total / pageSize),
+      currentPage: pageNumber,
       hostels,
     });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Get cities that have approved hostels
+// @route   GET /api/hostels/cities
+// @access  Public
+export const getHostelCities = async (req, res, next) => {
+  try {
+    const cityNames = await Hostel.distinct('city', { status: 'approved' });
+    const citiesByNormalizedName = new Map();
+
+    cityNames.forEach((city) => {
+      if (typeof city !== 'string' || !city.trim()) return;
+
+      const normalizedName = city.trim().toLocaleLowerCase();
+      if (!citiesByNormalizedName.has(normalizedName)) {
+        citiesByNormalizedName.set(normalizedName, city.trim());
+      }
+    });
+
+    const cities = [...citiesByNormalizedName.values()].sort((a, b) => a.localeCompare(b));
+    res.status(200).json({ success: true, cities });
   } catch (error) {
     next(error);
   }
@@ -102,6 +176,8 @@ export const getHostelsForAdmin = async (req, res, next) => {
       .sort({ createdAt: -1 })
       .skip((page - 1) * limit)
       .limit(limit);
+
+    await applyLowestRoomPrices(hostels);
 
     res.status(200).json({
       success: true,
@@ -132,6 +208,9 @@ export const getHostelById = async (req, res, next) => {
 
     // Get rooms for this hostel
     const rooms = await Room.find({ hostelId: hostel._id });
+    if (rooms.length > 0) {
+      hostel.startingPrice = Math.min(...rooms.map((room) => room.pricePerMonth));
+    }
 
     res.status(200).json({
       success: true,
@@ -158,7 +237,6 @@ export const createHostel = async (req, res, next) => {
       genderType,
       amenities,
       rules,
-      startingPrice,
       contactPhone,
       contactEmail,
       mealIncluded,
@@ -189,7 +267,6 @@ export const createHostel = async (req, res, next) => {
       genderType: genderType || 'coed',
       amenities: Array.isArray(amenities) ? amenities : (amenities ? JSON.parse(amenities) : undefined),
       rules: Array.isArray(rules) ? rules : (rules ? JSON.parse(rules) : undefined),
-      startingPrice: startingPrice ? Number(startingPrice) : 5000,
       contactPhone: contactPhone || req.user.phone,
       contactEmail: contactEmail || req.user.email,
       mealIncluded: mealIncluded !== undefined ? mealIncluded : true,
@@ -258,7 +335,6 @@ export const updateHostel = async (req, res, next) => {
       genderType,
       amenities,
       rules,
-      startingPrice,
       contactPhone,
       contactEmail,
       mealIncluded,
@@ -272,13 +348,24 @@ export const updateHostel = async (req, res, next) => {
     if (state) hostel.state = state;
     if (pincode) hostel.pincode = pincode;
     if (genderType) hostel.genderType = genderType;
-    if (amenities) {
-      hostel.amenities = Array.isArray(amenities) ? amenities : JSON.parse(amenities);
+    if (amenities !== undefined) {
+      const nextAmenities = parseAmenities(amenities);
+      const rooms = await Room.find({ hostelId: hostel._id }).select('amenities');
+      const assignedAmenities = [...new Set(rooms.flatMap((room) => room.amenities))];
+      const amenitiesUsedByRooms = getUnlistedAmenities(assignedAmenities, nextAmenities);
+
+      if (amenitiesUsedByRooms.length > 0) {
+        return res.status(400).json({
+          success: false,
+          message: `Cannot remove hostel amenities assigned to rooms: ${amenitiesUsedByRooms.join(', ')}. Update those rooms first.`,
+        });
+      }
+
+      hostel.amenities = nextAmenities;
     }
     if (rules) {
       hostel.rules = Array.isArray(rules) ? rules : JSON.parse(rules);
     }
-    if (startingPrice !== undefined) hostel.startingPrice = Number(startingPrice);
     if (contactPhone !== undefined) hostel.contactPhone = contactPhone;
     if (contactEmail !== undefined) hostel.contactEmail = contactEmail;
     if (mealIncluded !== undefined) hostel.mealIncluded = mealIncluded;

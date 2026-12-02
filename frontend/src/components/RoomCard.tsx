@@ -2,6 +2,8 @@ import React from 'react';
 import { Room } from '../types';
 import { Users, Bed, Check, Sparkles, AlertCircle } from 'lucide-react';
 import { Tag, Button } from 'antd';
+import dayjs from 'dayjs';
+import { getDailyRateForDate } from '../utils/pricing';
 
 interface RoomCardProps {
   room: Room;
@@ -22,7 +24,9 @@ export const RoomCard: React.FC<RoomCardProps> = ({ room, onSelectBooking }) => 
     }
   };
 
-  const isUnderMaintenance = room.status === 'maintenance';
+  const isUnavailable = room.status !== 'available';
+  const unavailableLabel =
+    room.status === 'occupied' ? 'Fully occupied' : 'Under maintenance';
   const coverImage =
     room.images && room.images.length > 0
       ? room.images[0]
@@ -55,13 +59,13 @@ export const RoomCard: React.FC<RoomCardProps> = ({ room, onSelectBooking }) => 
               <p className="text-xs text-slate-500 line-clamp-2 sm:line-clamp-1 mt-0.5">{room.description}</p>
             </div>
             
-            {!isUnderMaintenance ? (
+            {!isUnavailable ? (
               <span className="self-start shrink-0 px-2.5 py-1 text-xs font-semibold rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center gap-1">
                 <Check className="w-3.5 h-3.5" /> Check dates
               </span>
             ) : (
               <span className="self-start shrink-0 px-2.5 py-1 text-xs font-semibold rounded-full bg-amber-50 text-amber-700 border border-amber-200 flex items-center gap-1">
-                <AlertCircle className="w-3.5 h-3.5" /> Under maintenance
+                <AlertCircle className="w-3.5 h-3.5" /> {unavailableLabel}
               </span>
             )}
           </div>
@@ -74,7 +78,11 @@ export const RoomCard: React.FC<RoomCardProps> = ({ room, onSelectBooking }) => 
             </span>
             <span className="flex min-w-0 items-center gap-1.5 font-medium">
               <Bed className="w-4 h-4 shrink-0 text-indigo-500" />
-              Daily Rate / Bed: ₹{room.pricePerDay}/day
+              Daily Rate / Bed ({dayjs().format('MMM')}): ₹
+              {getDailyRateForDate(room.pricePerMonth, dayjs()).toLocaleString(undefined, {
+                maximumFractionDigits: 2,
+              })}
+              /day
             </span>
           </div>
 
@@ -104,11 +112,11 @@ export const RoomCard: React.FC<RoomCardProps> = ({ room, onSelectBooking }) => 
           <Button
             type="primary"
             size="large"
-            disabled={isUnderMaintenance}
+            disabled={isUnavailable}
             onClick={() => onSelectBooking(room)}
             className="w-full sm:w-auto rounded-xl font-bold bg-indigo-600 hover:bg-indigo-700 h-11 px-4 sm:px-6 shadow-md shadow-indigo-100"
           >
-            {isUnderMaintenance ? 'Unavailable' : 'Choose a Bed'}
+            {isUnavailable ? unavailableLabel : 'Choose a Bed'}
           </Button>
         </div>
 

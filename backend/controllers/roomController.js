@@ -4,6 +4,18 @@ import Booking from '../models/Booking.js';
 import { processUploadedFile } from '../middleware/uploadMiddleware.js';
 import { getOccupiedBedNumbers } from '../utils/bedAvailability.js';
 import { ACTIVE_BOOKING_STATUSES } from '../utils/bookingLifecycle.js';
+import { getUnlistedAmenities, parseAmenities } from '../utils/amenityValidation.js';
+
+const syncHostelStartingPrice = async (hostel) => {
+  const lowestPricedRoom = await Room.findOne({ hostelId: hostel._id })
+    .sort({ pricePerMonth: 1 })
+    .select('pricePerMonth');
+
+  if (lowestPricedRoom && hostel.startingPrice !== lowestPricedRoom.pricePerMonth) {
+    hostel.startingPrice = lowestPricedRoom.pricePerMonth;
+    await hostel.save();
+  }
+};
 
 // @desc    Get rooms by hostel ID
 // @route   GET /api/rooms/hostel/:hostelId
@@ -77,7 +89,12 @@ export const checkRoomAvailability = async (req, res, next) => {
       return res.status(404).json({ success: false, message: 'Room not found' });
     }
 
-    if (room.status === 'maintenance') {
+    if (room.status !== 'available') {
+      const message =
+        room.status === 'occupied'
+          ? 'This room is marked as fully occupied'
+          : 'This room is currently under maintenance';
+
       return res.status(200).json({
         success: true,
         available: false,
@@ -86,7 +103,7 @@ export const checkRoomAvailability = async (req, res, next) => {
         remainingBeds: 0,
         bookedBedNumbers: Array.from({ length: room.capacity }, (_, index) => index + 1),
         availableBedNumbers: [],
-        message: 'This room is currently under maintenance',
+        message,
       });
     }
 
@@ -141,7 +158,6 @@ export const createRoom = async (req, res, next) => {
       roomType,
       capacity,
       pricePerMonth,
-      pricePerDay,
       amenities,
       description,
       status,
@@ -169,6 +185,15 @@ export const createRoom = async (req, res, next) => {
       });
     }
 
+    const roomAmenities = parseAmenities(amenities);
+    const unlistedAmenities = getUnlistedAmenities(roomAmenities, hostel.amenities);
+    if (unlistedAmenities.length > 0) {
+      return res.status(400).json({
+        success: false,
+        message: `Room amenities must be listed under hostel amenities first: ${unlistedAmenities.join(', ')}`,
+      });
+    }
+
     const room = await Room.create({
       hostelId,
       roomNumber,
@@ -176,17 +201,12 @@ export const createRoom = async (req, res, next) => {
       roomType: roomType || 'Double',
       capacity: Number(capacity) || 2,
       pricePerMonth: Number(pricePerMonth),
-      pricePerDay: pricePerDay ? Number(pricePerDay) : Math.round(Number(pricePerMonth) / 30),
-      amenities: Array.isArray(amenities) ? amenities : (amenities ? JSON.parse(amenities) : undefined),
+      amenities: roomAmenities,
       description: description || undefined,
       status: status || 'available',
     });
 
-    // Update hostel startingPrice if this room is cheaper
-    if (room.pricePerMonth < hostel.startingPrice) {
-      hostel.startingPrice = room.pricePerMonth;
-      await hostel.save();
-    }
+    await syncHostelStartingPrice(hostel);
 
     res.status(201).json({
       success: true,
@@ -222,25 +242,32 @@ export const updateRoom = async (req, res, next) => {
       roomType,
       capacity,
       pricePerMonth,
-      pricePerDay,
       amenities,
       description,
       status,
     } = req.body;
+
+    const roomAmenities =
+      amenities === undefined ? room.amenities : parseAmenities(amenities);
+    const unlistedAmenities = getUnlistedAmenities(roomAmenities, hostel.amenities);
+    if (unlistedAmenities.length > 0) {
+      return res.status(400).json({
+        success: false,
+        message: `Room amenities must be listed under hostel amenities first: ${unlistedAmenities.join(', ')}`,
+      });
+    }
 
     if (roomNumber) room.roomNumber = roomNumber;
     if (floor !== undefined) room.floor = Number(floor);
     if (roomType) room.roomType = roomType;
     if (capacity !== undefined) room.capacity = Number(capacity);
     if (pricePerMonth !== undefined) room.pricePerMonth = Number(pricePerMonth);
-    if (pricePerDay !== undefined) room.pricePerDay = Number(pricePerDay);
-    if (amenities) {
-      room.amenities = Array.isArray(amenities) ? amenities : JSON.parse(amenities);
-    }
+    room.amenities = roomAmenities;
     if (description !== undefined) room.description = description;
     if (status) room.status = status;
 
     await room.save();
+    await syncHostelStartingPrice(hostel);
 
     res.status(200).json({
       success: true,
@@ -284,6 +311,7 @@ export const deleteRoom = async (req, res, next) => {
     }
 
     await Room.findByIdAndDelete(req.params.id);
+    await syncHostelStartingPrice(hostel);
 
     res.status(200).json({
       success: true,

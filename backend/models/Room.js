@@ -37,13 +37,9 @@ const roomSchema = new mongoose.Schema(
       type: Number,
       required: [true, 'Please specify price per month'],
     },
-    pricePerDay: {
-      type: Number,
-      required: [true, 'Please specify price per day'],
-    },
     amenities: {
       type: [String],
-      default: ['Attached Bathroom', 'Study Table & Chair', 'Wardrobe', 'High-Speed WiFi'],
+      default: [],
     },
     images: {
       type: [String],

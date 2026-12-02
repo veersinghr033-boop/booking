@@ -8,6 +8,19 @@ export const errorHandler = (err, req, res, next) => {
   let statusCode = res.statusCode === 200 ? 500 : res.statusCode;
   let message = err.message || 'Internal Server Error';
 
+  if (err.statusCode >= 400 && err.statusCode < 600) {
+    statusCode = err.statusCode;
+  }
+
+  if (err.name === 'MulterError') {
+    statusCode = 400;
+    if (err.code === 'LIMIT_FILE_SIZE') {
+      message = 'Each image must be 5 MB or smaller.';
+    } else if (err.code === 'LIMIT_UNEXPECTED_FILE') {
+      message = 'Too many images were selected for this upload.';
+    }
+  }
+
   // Handle Mongoose Bad ObjectId (CastError)
   if (err.name === 'CastError' && err.kind === 'ObjectId') {
     statusCode = 400;

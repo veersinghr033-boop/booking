@@ -6,6 +6,10 @@ import Notification from '../models/Notification.js';
 import { generateBookingId } from '../utils/bookingIdGenerator.js';
 import { getOccupiedBedNumbers } from '../utils/bedAvailability.js';
 import {
+  calculateCalendarMonthPrice,
+  countCalendarNights,
+} from '../utils/calendarMonthPricing.js';
+import {
   ACTIVE_BOOKING_STATUSES,
   getAdminBookingTransitionError,
   getAdminBookingStatusNotificationMessage,
@@ -59,8 +63,12 @@ export const createBooking = async (req, res, next) => {
       return res.status(404).json({ success: false, message: 'Room not found for this hostel' });
     }
 
-    if (room.status === 'maintenance') {
-      return res.status(400).json({ success: false, message: 'Room is currently under maintenance' });
+    if (room.status !== 'available') {
+      const message =
+        room.status === 'occupied'
+          ? 'Room is marked as fully occupied'
+          : 'Room is currently under maintenance';
+      return res.status(400).json({ success: false, message });
     }
 
     // Check availability for the selected bed across overlapping active bookings.
@@ -117,19 +125,11 @@ export const createBooking = async (req, res, next) => {
     }
 
     // Calculate total days and total price
-    const diffTime = Math.abs(checkOut.getTime() - checkIn.getTime());
-    const totalDays = Math.max(1, Math.ceil(diffTime / (1000 * 60 * 60 * 24)));
+    const totalDays = Math.max(1, countCalendarNights(checkInDate, checkOutDate));
 
-    let pricePerBed = 0;
-    if (totalDays >= 30) {
-      // Monthly calculation with prorated remainder
-      const months = Math.floor(totalDays / 30);
-      const remDays = totalDays % 30;
-      pricePerBed = (months * room.pricePerMonth) + (remDays * room.pricePerDay);
-    } else {
-      pricePerBed = totalDays * room.pricePerDay;
-    }
-    const totalAmount = pricePerBed * assignedBedNumbers.length;
+    const pricePerBed = calculateCalendarMonthPrice(room.pricePerMonth, checkInDate, totalDays);
+    const totalAmount =
+      Math.round((pricePerBed * assignedBedNumbers.length + Number.EPSILON) * 100) / 100;
 
     // Prepare student info
     const finalStudentDetails = {

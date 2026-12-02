@@ -1,5 +1,7 @@
 import mongoose from 'mongoose';
 
+export const READ_NOTIFICATION_TTL_MS = 5 * 60 * 60 * 1000;
+
 const notificationSchema = new mongoose.Schema(
   {
     recipientId: {
@@ -26,6 +28,9 @@ const notificationSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+    readAt: {
+      type: Date,
+    },
     link: {
       type: String,
       default: '',
@@ -34,6 +39,11 @@ const notificationSchema = new mongoose.Schema(
   {
     timestamps: true,
   }
+);
+
+notificationSchema.index(
+  { readAt: 1 },
+  { expireAfterSeconds: READ_NOTIFICATION_TTL_MS / 1000 }
 );
 
 export default mongoose.model('Notification', notificationSchema);

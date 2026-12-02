@@ -3,6 +3,7 @@ import { Modal, Button, Radio, Divider, message, Spin } from 'antd';
 import { Booking } from '../types';
 import { paymentApi } from '../services/api';
 import { CreditCard, QrCode, Building, CheckCircle2, ShieldCheck, ArrowRight } from 'lucide-react';
+import { loadRazorpayCheckout } from '../utils/loadRazorpayCheckout';
 
 interface PaymentModalProps {
   open: boolean;
@@ -40,10 +41,11 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
 
       const { order, keyId, hostelName, bookingCode } = orderRes.data;
 
-      // Check if real Razorpay script is available and not sample mock
-      const isLiveRazorpay = window.Razorpay && keyId && !keyId.includes('sample') && !order.mockMode;
+      const isLiveRazorpay = keyId && !keyId.includes('sample') && !order.mockMode;
 
       if (isLiveRazorpay) {
+        await loadRazorpayCheckout();
+
         const options = {
           key: keyId,
           amount: order.amount,

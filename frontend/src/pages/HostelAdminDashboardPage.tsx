@@ -1,80 +1,94 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { hostelApi, roomApi, bookingApi, dashboardApi } from '../services/api';
-import { Hostel, Room, Booking } from '../types';
-import { StatCard } from '../components/StatCard';
 import {
-  Building2,
-  Bed,
-  Users,
-  CheckCircle2,
-  XCircle,
-  Plus,
-  Edit,
-  Trash2,
-  DollarSign,
-  TrendingUp,
-  Clock,
-  Phone,
-  Mail,
-  Upload,
-  Calendar,
-  AlertCircle,
-} from 'lucide-react';
-import {
-  Tabs,
-  Button,
-  Tag,
-  Modal,
-  Form,
-  Input,
-  InputNumber,
-  Select,
-  message,
-  Popconfirm,
-  Spin,
-  Empty,
-  Alert,
-} from 'antd';
+  hostelApi,
+  roomApi,
+  bookingApi,
+  dashboardApi,
+  paymentApi,
+} from '../services/api';
+import { Hostel, Room, Booking, Payment } from '../types';
+import { BookingBreakdown, RevenuePoint } from '../components/AdminAnalyticsSection';
+import { ReceiptModal } from '../components/ReceiptModal';
+import { BookingsTab } from '../components/hostel-admin/BookingsTab';
+import { RoomsTab } from '../components/hostel-admin/RoomsTab';
+import { PropertyTab } from '../components/hostel-admin/PropertyTab';
+import { PaymentsTab } from '../components/hostel-admin/PaymentsTab';
+import { BookingDetailsDrawer } from '../components/hostel-admin/BookingDetailsDrawer';
+import { HostelDashboardHeader } from '../components/hostel-admin/HostelDashboardHeader';
+import { HostelDashboardStats } from '../components/hostel-admin/HostelDashboardStats';
+import { HostelProfileModal } from '../components/hostel-admin/HostelProfileModal';
+import { HostelRegistrationForm } from '../components/hostel-admin/HostelRegistrationForm';
+import { RejectBookingModal } from '../components/hostel-admin/RejectBookingModal';
+import { RoomFormModal } from '../components/hostel-admin/RoomFormModal';
+import { Bed, Calendar, CreditCard, Image as ImageIcon } from 'lucide-react';
+import { App as AntdApp, Spin, Tabs } from 'antd';
 import dayjs from 'dayjs';
 import { useLiveRefresh } from '../hooks/useLiveRefresh';
-import { TABLE_PAGE_SIZE, TablePagination } from '../components/TablePagination';
+import { TABLE_PAGE_SIZE } from '../components/TablePagination';
 
 export const HostelAdminDashboardPage: React.FC = () => {
+  const { message } = AntdApp.useApp();
   const { user } = useAuth();
 
   const [hostel, setHostel] = useState<Hostel | null>(null);
   const [rooms, setRooms] = useState<Room[]>([]);
   const [bookings, setBookings] = useState<Booking[]>([]);
-  const [bookingPage, setBookingPage] = useState(1);
+  const [payments, setPayments] = useState<Payment[]>([]);
   const [stats, setStats] = useState<any>(null);
+  const [activeTab, setActiveTab] = useState<string>('bookings');
+
+  // Pagination & Filters
+  const [bookingPage, setBookingPage] = useState(1);
+  const [paymentPage, setPaymentPage] = useState(1);
+  const [bookingSearch, setBookingSearch] = useState('');
+  const [bookingStatusFilter, setBookingStatusFilter] = useState<string>('all');
+  const [roomTypeFilter, setRoomTypeFilter] = useState<string>('all');
+  const [roomStatusFilter, setRoomStatusFilter] = useState<string>('all');
+  const [paymentSearch, setPaymentSearch] = useState('');
+
   const [loading, setLoading] = useState<boolean>(true);
+  const [refreshing, setRefreshing] = useState<boolean>(false);
 
   // Room modal
   const [roomModalOpen, setRoomModalOpen] = useState<boolean>(false);
   const [editingRoom, setEditingRoom] = useState<Room | null>(null);
-  const [roomForm] = Form.useForm();
   const [savingRoom, setSavingRoom] = useState<boolean>(false);
 
-  // Hostel Edit Modal
+  // Hostel Edit & Registration Forms
   const [hostelModalOpen, setHostelModalOpen] = useState<boolean>(false);
-  const [hostelForm] = Form.useForm();
   const [savingHostel, setSavingHostel] = useState<boolean>(false);
-  const [registrationForm] = Form.useForm();
   const [submittingRegistration, setSubmittingRegistration] = useState<boolean>(false);
+
+  // Image Upload States
+  const [uploadingHostelImages, setUploadingHostelImages] = useState<boolean>(false);
+  const [uploadingRoomId, setUploadingRoomId] = useState<string | null>(null);
+  const hostelFileInputRef = useRef<HTMLInputElement | null>(null);
+  const roomFileInputRef = useRef<HTMLInputElement | null>(null);
+  const [targetRoomForUpload, setTargetRoomForUpload] = useState<string | null>(null);
+
+  // Student / Booking Details Drawer
+  const [selectedBookingDetail, setSelectedBookingDetail] = useState<Booking | null>(null);
 
   // Reject booking modal
   const [rejectModalOpen, setRejectModalOpen] = useState<boolean>(false);
   const [selectedBookingForReject, setSelectedBookingForReject] = useState<string | null>(null);
   const [rejectReason, setRejectReason] = useState<string>('');
 
+  // Receipt Modal
+  const [receiptData, setReceiptData] = useState<any | null>(null);
+  const [receiptModalOpen, setReceiptModalOpen] = useState<boolean>(false);
+
   const fetchHostelAdminData = async (silent = false) => {
     try {
       if (!silent) setLoading(true);
-      const [dashRes, hostelRes, bookingsRes] = await Promise.all([
+      else setRefreshing(true);
+
+      const [dashRes, hostelRes, bookingsRes, paymentsRes] = await Promise.all([
         dashboardApi.getHostelAdminStats(),
         hostelApi.getMyHostel(),
         bookingApi.getHostelBookings(),
+        paymentApi.getHistory(),
       ]);
 
       if (dashRes.data.success && dashRes.data.hasHostel) {
@@ -87,11 +101,15 @@ export const HostelAdminDashboardPage: React.FC = () => {
       if (bookingsRes.data.success) {
         setBookings(bookingsRes.data.bookings || []);
       }
+      if (paymentsRes.data.success) {
+        setPayments(paymentsRes.data.payments || []);
+      }
     } catch (err) {
       console.error(err);
       if (!silent) message.error('Failed to load hostel administration dashboard');
     } finally {
-      if (!silent) setLoading(false);
+      setLoading(false);
+      setRefreshing(false);
     }
   };
 
@@ -99,41 +117,79 @@ export const HostelAdminDashboardPage: React.FC = () => {
     fetchHostelAdminData();
   }, []);
 
-  useEffect(() => {
-    const lastPage = Math.max(1, Math.ceil(bookings.length / TABLE_PAGE_SIZE));
-    setBookingPage((currentPage) => Math.min(currentPage, lastPage));
-  }, [bookings.length]);
-
   useLiveRefresh(() => fetchHostelAdminData(true), 30000);
+
+  // Filtered bookings, rooms, payments
+  const filteredBookings = useMemo(() => {
+    const q = bookingSearch.trim().toLowerCase();
+    return bookings.filter((b) => {
+      if (bookingStatusFilter !== 'all' && b.status !== bookingStatusFilter) return false;
+      if (!q) return true;
+      return (
+        b.bookingId?.toLowerCase().includes(q) ||
+        b.studentDetails?.name?.toLowerCase().includes(q) ||
+        b.studentDetails?.phone?.toLowerCase().includes(q) ||
+        b.roomId?.roomNumber?.toLowerCase().includes(q)
+      );
+    });
+  }, [bookings, bookingSearch, bookingStatusFilter]);
+
+  const filteredRooms = useMemo(() => {
+    return rooms.filter((r) => {
+      if (roomTypeFilter !== 'all' && r.roomType !== roomTypeFilter) return false;
+      if (roomStatusFilter !== 'all' && r.status !== roomStatusFilter) return false;
+      return true;
+    });
+  }, [rooms, roomTypeFilter, roomStatusFilter]);
+
+  const filteredPayments = useMemo(() => {
+    const q = paymentSearch.trim().toLowerCase();
+    return payments.filter((p) => {
+      if (!q) return true;
+      const studentName = typeof p.studentId === 'object' ? (p.studentId as any)?.name || '' : '';
+      return (
+        p.receiptNumber?.toLowerCase().includes(q) ||
+        p.transactionId?.toLowerCase().includes(q) ||
+        studentName.toLowerCase().includes(q)
+      );
+    });
+  }, [payments, paymentSearch]);
+
+  // Compute monthly revenue chart from hostel payments
+  const hostelRevenueChart: RevenuePoint[] = useMemo(() => {
+    const map = new Map<string, { name: string; revenue: number; transactions: number; sortKey: number }>();
+    payments
+      .filter((p) => p.status === 'Paid')
+      .forEach((p) => {
+        const dt = dayjs(p.paidAt || p.createdAt);
+        const key = dt.format('YYYY-MM');
+        const label = dt.format('MMM YYYY');
+        const current = map.get(key) || {
+          name: label,
+          revenue: 0,
+          transactions: 0,
+          sortKey: dt.year() * 100 + dt.month(),
+        };
+        current.revenue += p.amount || 0;
+        current.transactions += 1;
+        map.set(key, current);
+      });
+    return Array.from(map.values())
+      .sort((a, b) => a.sortKey - b.sortKey)
+      .slice(-6);
+  }, [payments]);
+
+  useEffect(() => {
+    setBookingPage(1);
+  }, [bookingSearch, bookingStatusFilter]);
+
+  useEffect(() => {
+    setPaymentPage(1);
+  }, [paymentSearch]);
 
   // Room create / edit
   const handleOpenRoomModal = (room?: Room) => {
-    if (room) {
-      setEditingRoom(room);
-      roomForm.setFieldsValue({
-        roomNumber: room.roomNumber,
-        floor: room.floor,
-        roomType: room.roomType,
-        capacity: room.capacity,
-        pricePerMonth: room.pricePerMonth,
-        pricePerDay: room.pricePerDay,
-        amenities: room.amenities,
-        description: room.description,
-        status: room.status,
-      });
-    } else {
-      setEditingRoom(null);
-      roomForm.resetFields();
-      roomForm.setFieldsValue({
-        floor: 1,
-        roomType: 'Double',
-        capacity: 2,
-        pricePerMonth: 8000,
-        pricePerDay: 300,
-        status: 'available',
-        amenities: ['Attached Bathroom', 'High-Speed WiFi', 'Study Table', 'Wardrobe'],
-      });
-    }
+    setEditingRoom(room || null);
     setRoomModalOpen(true);
   };
 
@@ -153,7 +209,7 @@ export const HostelAdminDashboardPage: React.FC = () => {
         }
       }
       setRoomModalOpen(false);
-      fetchHostelAdminData();
+      fetchHostelAdminData(true);
     } catch (err: any) {
       message.error(err.response?.data?.message || 'Failed to save room');
     } finally {
@@ -166,10 +222,56 @@ export const HostelAdminDashboardPage: React.FC = () => {
       const res = await roomApi.delete(roomId);
       if (res.data.success) {
         message.success('Room removed successfully');
-        fetchHostelAdminData();
+        fetchHostelAdminData(true);
       }
     } catch (err: any) {
       message.error(err.response?.data?.message || 'Could not delete room');
+    }
+  };
+
+  // Image Uploads
+  const handleUploadHostelPhotos = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (!hostel || !e.target.files || e.target.files.length === 0) return;
+    const formData = new FormData();
+    Array.from(e.target.files).forEach((file) => {
+      formData.append('images', file);
+    });
+
+    try {
+      setUploadingHostelImages(true);
+      const res = await hostelApi.uploadImages(hostel._id, formData);
+      if (res.data.success) {
+        message.success('Hostel images uploaded successfully');
+        fetchHostelAdminData(true);
+      }
+    } catch (err: any) {
+      message.error(err.response?.data?.message || 'Image upload failed');
+    } finally {
+      setUploadingHostelImages(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleUploadRoomPhotos = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (!targetRoomForUpload || !e.target.files || e.target.files.length === 0) return;
+    const formData = new FormData();
+    Array.from(e.target.files).forEach((file) => {
+      formData.append('images', file);
+    });
+
+    try {
+      setUploadingRoomId(targetRoomForUpload);
+      const res = await roomApi.uploadImages(targetRoomForUpload, formData);
+      if (res.data.success) {
+        message.success('Room images uploaded successfully');
+        fetchHostelAdminData(true);
+      }
+    } catch (err: any) {
+      message.error(err.response?.data?.message || 'Room image upload failed');
+    } finally {
+      setUploadingRoomId(null);
+      setTargetRoomForUpload(null);
+      e.target.value = '';
     }
   };
 
@@ -177,7 +279,7 @@ export const HostelAdminDashboardPage: React.FC = () => {
   const handleUpdateBookingStatus = async (
     bookingId: string,
     status: Booking['status'],
-    rejectionReason?: string,
+    rejectionReason?: string
   ) => {
     try {
       const payload = { status, ...(rejectionReason ? { rejectionReason } : {}) };
@@ -194,10 +296,11 @@ export const HostelAdminDashboardPage: React.FC = () => {
                   checkInActual: updatedBooking.checkInActual,
                   checkOutActual: updatedBooking.checkOutActual,
                 }
-              : booking,
-          ),
+              : booking
+          )
         );
         message.success(`Booking status changed to ${status}`);
+        fetchHostelAdminData(true);
         return true;
       }
       return false;
@@ -216,7 +319,7 @@ export const HostelAdminDashboardPage: React.FC = () => {
     const updated = await handleUpdateBookingStatus(
       selectedBookingForReject,
       'Rejected',
-      rejectReason.trim(),
+      rejectReason.trim()
     );
     if (!updated) return;
     setRejectModalOpen(false);
@@ -227,21 +330,6 @@ export const HostelAdminDashboardPage: React.FC = () => {
   // Hostel profile edit
   const handleOpenHostelModal = () => {
     if (!hostel) return;
-    hostelForm.setFieldsValue({
-      name: hostel.name,
-      description: hostel.description,
-      address: hostel.address,
-      city: hostel.city,
-      state: hostel.state,
-      pincode: hostel.pincode,
-      genderType: hostel.genderType,
-      startingPrice: hostel.startingPrice,
-      contactPhone: hostel.contactPhone,
-      contactEmail: hostel.contactEmail,
-      mealIncluded: hostel.mealIncluded,
-      rules: hostel.rules.join('\n'),
-      amenities: hostel.amenities,
-    });
     setHostelModalOpen(true);
   };
 
@@ -257,7 +345,7 @@ export const HostelAdminDashboardPage: React.FC = () => {
       if (res.data.success) {
         message.success('Hostel details updated successfully');
         setHostelModalOpen(false);
-        fetchHostelAdminData();
+        fetchHostelAdminData(true);
       }
     } catch (err: any) {
       message.error(err.response?.data?.message || 'Failed to update hostel');
@@ -278,7 +366,7 @@ export const HostelAdminDashboardPage: React.FC = () => {
       if (res.data.success) {
         setHostel(res.data.hostel);
         message.success('Hostel registration submitted for Super Admin approval');
-        fetchHostelAdminData();
+        fetchHostelAdminData(true);
       }
     } catch (err: any) {
       message.error(err.response?.data?.message || 'Failed to submit hostel registration');
@@ -287,32 +375,32 @@ export const HostelAdminDashboardPage: React.FC = () => {
     }
   };
 
-  const getStatusTag = (status: string) => {
-    switch (status) {
-      case 'Confirmed':
-        return <Tag color="success">CONFIRMED</Tag>;
-      case 'Pending':
-        return <Tag color="warning">PENDING APPROVAL</Tag>;
-      case 'Approved':
-        return <Tag color="processing">APPROVED — AWAITING PAYMENT</Tag>;
-      case 'CheckedIn':
-        return <Tag color="blue">CHECKED IN</Tag>;
-      case 'Completed':
-        return <Tag color="processing">CHECKED OUT (COMPLETED)</Tag>;
-      case 'Cancelled':
-        return <Tag color="error">CANCELLED</Tag>;
-      case 'Rejected':
-        return <Tag color="default">DECLINED</Tag>;
-      default:
-        return <Tag>{status}</Tag>;
+  const handleOpenReceipt = async (paymentId: string) => {
+    try {
+      const res = await paymentApi.getReceipt(paymentId);
+      if (res.data.success) {
+        setReceiptData(res.data.receipt);
+        setReceiptModalOpen(true);
+      }
+    } catch (err) {
+      message.error('Could not load receipt');
     }
   };
 
   const firstBookingIndex = (bookingPage - 1) * TABLE_PAGE_SIZE;
-  const visibleBookings = bookings.slice(
+  const visibleBookings = filteredBookings.slice(
     firstBookingIndex,
-    firstBookingIndex + TABLE_PAGE_SIZE,
+    firstBookingIndex + TABLE_PAGE_SIZE
   );
+  const analyticsBookings: BookingBreakdown = stats?.bookings || {
+    total: bookings.length,
+    pending: bookings.filter((booking) => booking.status === 'Pending').length,
+    approved: bookings.filter((booking) => booking.status === 'Approved').length,
+    confirmed: bookings.filter((booking) => booking.status === 'Confirmed').length,
+    checkedIn: bookings.filter((booking) => booking.status === 'CheckedIn').length,
+    completed: bookings.filter((booking) => booking.status === 'Completed').length,
+    cancelled: bookings.filter((booking) => booking.status === 'Cancelled').length,
+  };
 
   if (loading) {
     return (
@@ -324,611 +412,197 @@ export const HostelAdminDashboardPage: React.FC = () => {
 
   if (!hostel) {
     return (
-      <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
-        <div className="bg-white p-6 sm:p-8 rounded-3xl border border-slate-200 shadow-sm">
-          <div className="flex items-center gap-3 mb-2">
-            <Building2 className="w-6 h-6 text-indigo-600" />
-            <h1 className="text-2xl font-black text-slate-900">Register Your Hostel</h1>
-          </div>
-          <p className="text-sm text-slate-600 mb-5">
-            Enter your hostel details. They will be saved as a pending request and published after Super Admin approval.
-          </p>
-          <Alert
-            type="info"
-            showIcon
-            message="Approval required"
-            description="Your hostel will not appear in public listings until it is approved."
-            className="mb-6"
-          />
-
-          <Form
-            form={registrationForm}
-            layout="vertical"
-            onFinish={handleRegisterHostel}
-            initialValues={{ genderType: 'coed', startingPrice: 5000 }}
-          >
-            <Form.Item
-              label="Hostel Name"
-              name="name"
-              rules={[{ required: true, message: 'Please enter the hostel name' }]}
-            >
-              <Input placeholder="e.g. Green Valley Hostel" />
-            </Form.Item>
-            <Form.Item
-              label="Description"
-              name="description"
-              rules={[{ required: true, message: 'Please describe your hostel' }]}
-            >
-              <Input.TextArea rows={4} placeholder="Describe the facilities and accommodation" />
-            </Form.Item>
-            <Form.Item
-              label="Street Address"
-              name="address"
-              rules={[{ required: true, message: 'Please enter the hostel address' }]}
-            >
-              <Input />
-            </Form.Item>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <Form.Item
-                label="City"
-                name="city"
-                rules={[{ required: true, message: 'Please enter the city' }]}
-              >
-                <Input />
-              </Form.Item>
-              <Form.Item
-                label="State"
-                name="state"
-                rules={[{ required: true, message: 'Please enter the state' }]}
-              >
-                <Input />
-              </Form.Item>
-              <Form.Item
-                label="Pincode"
-                name="pincode"
-                rules={[{ required: true, message: 'Please enter the pincode' }]}
-              >
-                <Input />
-              </Form.Item>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <Form.Item label="Hostel Type" name="genderType">
-                <Select
-                  options={[
-                    { value: 'boys', label: 'Boys' },
-                    { value: 'girls', label: 'Girls' },
-                    { value: 'coed', label: 'Co-ed' },
-                  ]}
-                />
-              </Form.Item>
-              <Form.Item label="Starting Monthly Price (₹)" name="startingPrice">
-                <Input type="number" min={0} />
-              </Form.Item>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <Form.Item label="Contact Phone" name="contactPhone">
-                <Input placeholder={user?.phone || 'Phone number'} />
-              </Form.Item>
-              <Form.Item label="Contact Email" name="contactEmail">
-                <Input type="email" placeholder={user?.email || 'Email address'} />
-              </Form.Item>
-            </div>
-            <Button
-              type="primary"
-              htmlType="submit"
-              loading={submittingRegistration}
-              className="rounded-xl bg-indigo-600 font-bold"
-            >
-              Submit for Approval
-            </Button>
-          </Form>
-        </div>
-      </div>
+      <HostelRegistrationForm
+        phone={user?.phone}
+        email={user?.email}
+        submitting={submittingRegistration}
+        onSubmit={handleRegisterHostel}
+      />
     );
   }
 
+  const pendingCount = bookings.filter((b) => b.status === 'Pending').length;
+  const paidPaymentsCount = payments.filter((p) => p.status === 'Paid').length;
+
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8">
-      
-      {/* Header Banner */}
-      <div className="bg-slate-900 rounded-3xl p-6 sm:p-8 text-white shadow-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2 mb-2">
-            <span className="px-3 py-1 rounded-full bg-indigo-500/20 text-indigo-300 text-xs font-bold uppercase tracking-wider">
-              Hostel Admin Control Center
-            </span>
-            {hostel?.status === 'approved' ? (
-              <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-xs font-bold">
-                ● Live on Platform
-              </span>
-            ) : (
-              <span className="px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 text-xs font-bold">
-                ● Pending Approval by Super Admin
-              </span>
-            )}
-          </div>
-          <h1 className="text-2xl sm:text-3xl font-black break-words">{hostel?.name || 'My Hostel'}</h1>
-          <p className="text-slate-400 text-xs sm:text-sm mt-1">
-            {hostel?.address}, {hostel?.city} · Managed by {user?.name}
-          </p>
-        </div>
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 space-y-6 sm:space-y-8">
+      {/* Hidden file inputs for gallery & room image uploads */}
+      <input
+        ref={hostelFileInputRef}
+        type="file"
+        accept=".jpg,.jpeg,.png,.webp,.svg"
+        multiple
+        className="hidden"
+        onChange={handleUploadHostelPhotos}
+      />
+      <input
+        ref={roomFileInputRef}
+        type="file"
+        accept=".jpg,.jpeg,.png,.webp,.svg"
+        multiple
+        className="hidden"
+        onChange={handleUploadRoomPhotos}
+      />
 
-        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-          <Button
-            type="default"
-            onClick={handleOpenHostelModal}
-            className="rounded-xl font-bold bg-slate-800 text-slate-200 hover:text-white border-slate-700 hover:border-slate-500"
-          >
-            Edit Profile & Rules
-          </Button>
-          <Button
-            type="primary"
-            icon={<Plus className="w-4 h-4" />}
-            onClick={() => handleOpenRoomModal()}
-            className="rounded-xl font-bold bg-indigo-600 hover:bg-indigo-700 shadow-md"
-          >
-            Add New Room
-          </Button>
-        </div>
-      </div>
+      <HostelDashboardHeader
+        hostel={hostel}
+        managerName={user?.name}
+        refreshing={refreshing}
+        onRefresh={() => fetchHostelAdminData(true)}
+        onEditHostel={handleOpenHostelModal}
+        onAddRoom={() => handleOpenRoomModal()}
+      />
+      <HostelDashboardStats
+        rooms={rooms}
+        bookings={bookings}
+        stats={stats}
+        paidPaymentsCount={paidPaymentsCount}
+      />
 
-      {/* KPI Stats Grid */}
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-3 sm:gap-4">
-        <StatCard
-          icon={<Bed className="w-5 h-5" />}
-          label="Total Rooms"
-          value={rooms.length}
-          iconClassName="bg-indigo-50 text-indigo-600"
-        />
-        <StatCard
-          icon={<Users className="w-5 h-5" />}
-          label="Total Beds"
-          value={stats?.rooms?.capacity || 0}
-          iconClassName="bg-blue-50 text-blue-600"
-        />
-        <StatCard
-          icon={<TrendingUp className="w-5 h-5" />}
-          label="Occupancy"
-          value={`${stats?.rooms?.occupancyRate || 0}%`}
-          iconClassName="bg-emerald-50 text-emerald-600"
-          valueClassName="text-emerald-600"
-        />
-        <StatCard
-          icon={<Clock className="w-5 h-5" />}
-          label="Pending Requests"
-          value={stats?.bookings?.pending || 0}
-          iconClassName="bg-amber-50 text-amber-600"
-          valueClassName="text-amber-600"
-        />
-        <StatCard
-          icon={<DollarSign className="w-5 h-5" />}
-          label="Total Revenue"
-          value={`₹${(stats?.revenue?.total || 0).toLocaleString()}`}
-          iconClassName="bg-violet-50 text-violet-600"
-          valueClassName="text-indigo-700"
-          className="col-span-2 md:col-span-1"
-        />
-      </div>
-
-      {/* Main Tabs */}
-      <div className="bg-white p-4 sm:p-8 rounded-3xl border border-slate-200 shadow-sm">
+      {/* Main Operations Tabs */}
+      <div className="bg-white p-4 sm:p-7 rounded-3xl border border-slate-200 shadow-sm">
         <Tabs
-          defaultActiveKey="bookings"
+          activeKey={activeTab}
+          onChange={setActiveTab}
           items={[
             {
               key: 'bookings',
-              label: <span className="font-bold text-sm px-2">Booking Requests & Operations ({bookings.length})</span>,
-              children: (
-                <div className="space-y-4 pt-2">
-                  {bookings.length === 0 ? (
-                    <Empty description="No booking requests received yet" className="py-12" />
-                  ) : (
-                    <>
-                      <div className="overflow-x-auto rounded-xl border border-slate-200">
-                        <table className="responsive-data-table w-full min-w-[1150px] table-fixed text-left text-sm">
-                        <thead className="bg-slate-50">
-                          <tr className="border-b border-slate-200 text-slate-500 text-[11px] font-bold uppercase tracking-wider">
-                            <th className="w-[13%] py-3 px-3">Booking ID</th>
-                            <th className="w-[18%] py-3 px-3">Student Details</th>
-                            <th className="w-[15%] py-3 px-3">Room</th>
-                            <th className="w-[16%] py-3 px-3">Stay Dates</th>
-                            <th className="w-[10%] py-3 px-3">Total Rent</th>
-                            <th className="w-[14%] py-3 px-3">Status</th>
-                            <th className="w-[14%] py-3 px-3 text-right">Actions</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-100">
-                          {visibleBookings.map((b) => (
-                            <tr key={b._id} className="align-middle transition-colors hover:bg-indigo-50/40">
-                              <td data-label="Booking ID" className="py-4 px-3 font-mono text-xs font-bold text-indigo-600">
-                                #{b.bookingId}
-                              </td>
-                              <td data-label="Student Details" className="py-4 px-3">
-                                <span className="font-bold text-slate-900 block">
-                                  {b.studentDetails?.name}
-                                </span>
-                                <span className="text-[11px] text-slate-500 block">
-                                  {b.studentDetails?.phone} · {b.studentDetails?.college || 'Student'}
-                                </span>
-                              </td>
-                              <td data-label="Room" className="py-4 px-3 font-medium text-slate-800">
-                                Room {b.roomId?.roomNumber || 'N/A'} ({b.roomId?.roomType})
-                                {b.bedNumbers?.length
-                                  ? ` · Beds ${b.bedNumbers.join(', ')}`
-                                  : b.bedNumber
-                                  ? ` · Bed ${b.bedNumber}`
-                                  : ''}
-                              </td>
-                              <td data-label="Stay Dates" className="py-4 px-3 text-xs text-slate-600">
-                                {dayjs(b.checkInDate).format('DD MMM')} to {dayjs(b.checkOutDate).format('DD MMM YYYY')} ({b.totalDays}d)
-                              </td>
-                              <td data-label="Total Rent" className="py-4 px-3 font-bold text-slate-900">
-                                ₹{b.totalAmount.toLocaleString()}
-                                <span className="block text-[10px] text-slate-400 font-normal">
-                                  {b.paymentStatus === 'Paid' ? '● Paid' : '○ Unpaid'}
-                                </span>
-                              </td>
-                              <td data-label="Status" className="py-4 px-3">{getStatusTag(b.status)}</td>
-                              <td data-label="Actions" className="py-4 px-3 text-right space-x-1.5 whitespace-nowrap">
-                                {b.status === 'Pending' && (
-                                  <>
-                                    <Button
-                                      size="small"
-                                      type="primary"
-                                      onClick={() => handleUpdateBookingStatus(b._id, 'Approved')}
-                                      className="rounded-lg bg-emerald-600 hover:bg-emerald-700 text-xs font-bold"
-                                    >
-                                      Approve
-                                    </Button>
-                                    <Button
-                                      size="small"
-                                      danger
-                                      onClick={() => {
-                                        setSelectedBookingForReject(b._id);
-                                        setRejectReason('');
-                                        setRejectModalOpen(true);
-                                      }}
-                                      className="rounded-lg text-xs font-bold"
-                                    >
-                                      Reject
-                                    </Button>
-                                  </>
-                                )}
-
-                                {b.status === 'Confirmed' && b.paymentStatus === 'Paid' && (
-                                  b.checkInActual ? (
-                                    <Button
-                                      size="small"
-                                      onClick={() => handleUpdateBookingStatus(b._id, 'Completed')}
-                                      className="rounded-lg text-xs font-semibold bg-emerald-50 text-emerald-700 border-emerald-200"
-                                    >
-                                      Mark Check-Out
-                                    </Button>
-                                  ) : (
-                                    <Button
-                                      size="small"
-                                      onClick={() => handleUpdateBookingStatus(b._id, 'CheckedIn')}
-                                      className="rounded-lg text-xs font-semibold bg-indigo-50 text-indigo-700 border-indigo-200"
-                                    >
-                                      Mark Checked-In
-                                    </Button>
-                                  )
-                                )}
-
-                                {b.status === 'CheckedIn' && (
-                                  <Button
-                                    size="small"
-                                    onClick={() => handleUpdateBookingStatus(b._id, 'Completed')}
-                                    className="rounded-lg text-xs font-semibold bg-emerald-50 text-emerald-700 border-emerald-200"
-                                  >
-                                    Mark Check-Out
-                                  </Button>
-                                )}
-
-                                {b.status === 'Approved' && (
-                                  <span className="text-xs text-slate-400">Waiting for student payment</span>
-                                )}
-
-                                {b.status === 'Confirmed' && b.paymentStatus !== 'Paid' && (
-                                  <span className="text-xs text-slate-400">Waiting for payment</span>
-                                )}
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                      </div>
-                      <TablePagination
-                        currentPage={bookingPage}
-                        total={bookings.length}
-                        itemLabel="bookings"
-                        onChange={setBookingPage}
-                      />
-                    </>
+              label: (
+                <span className="font-bold text-xs sm:text-sm px-1 flex items-center gap-1.5">
+                  <Calendar className="w-4 h-4" />
+                  <span>Bookings ({bookings.length})</span>
+                  {pendingCount > 0 && (
+                    <span className="px-2 py-0.5 rounded-full bg-amber-500 text-white text-[11px]">
+                      {pendingCount}
+                    </span>
                   )}
-                </div>
+                </span>
+              ),
+              children: (
+                <BookingsTab
+                  bookings={filteredBookings}
+                  visibleBookings={visibleBookings}
+                  search={bookingSearch}
+                  onSearchChange={setBookingSearch}
+                  statusFilter={bookingStatusFilter}
+                  onStatusFilterChange={setBookingStatusFilter}
+                  page={bookingPage}
+                  onPageChange={setBookingPage}
+                  onViewBooking={setSelectedBookingDetail}
+                  onUpdateStatus={handleUpdateBookingStatus}
+                  onRejectBooking={(bookingId) => {
+                    setSelectedBookingForReject(bookingId);
+                    setRejectReason('');
+                    setRejectModalOpen(true);
+                  }}
+                />
               ),
             },
             {
               key: 'rooms',
-              label: <span className="font-bold text-sm px-2">Room Inventory ({rooms.length})</span>,
+              label: (
+                <span className="font-bold text-xs sm:text-sm px-1 flex items-center gap-1.5">
+                  <Bed className="w-4 h-4" />
+                  <span>Rooms ({rooms.length})</span>
+                </span>
+              ),
               children: (
-                <div className="space-y-4 pt-2">
-                  <div className="flex justify-between items-center mb-4">
-                    <p className="text-xs text-slate-500">
-                      Manage room identifiers, sharing capacity, bed availability, and pricing.
-                    </p>
-                    <Button
-                      type="primary"
-                      icon={<Plus className="w-4 h-4" />}
-                      onClick={() => handleOpenRoomModal()}
-                      className="rounded-xl bg-indigo-600"
-                    >
-                      Add Room
-                    </Button>
-                  </div>
-
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-                    {rooms.map((room) => (
-                      <div
-                        key={room._id}
-                        className="p-5 rounded-2xl border border-slate-200 bg-white shadow-sm flex flex-col justify-between"
-                      >
-                        <div>
-                          <div className="flex items-center justify-between mb-2">
-                            <span className="text-lg font-black text-slate-900">
-                              Room {room.roomNumber}
-                            </span>
-                            <Tag color={room.status === 'available' ? 'green' : 'orange'}>
-                              {room.status.toUpperCase()}
-                            </Tag>
-                          </div>
-                          <p className="text-xs text-slate-500 mb-3">
-                            Floor {room.floor} · {room.roomType} Sharing ({room.capacity} Beds)
-                          </p>
-
-                          <div className="text-xs text-slate-600 space-y-1 bg-slate-50 p-2.5 rounded-xl border border-slate-100 mb-3">
-                            <div className="flex justify-between">
-                              <span>Monthly Rent:</span>
-                              <span className="font-bold text-slate-900">₹{room.pricePerMonth}</span>
-                            </div>
-                            <div className="flex justify-between">
-                              <span>Daily Equivalent:</span>
-                              <span className="font-bold text-slate-900">₹{room.pricePerDay}</span>
-                            </div>
-                          </div>
-
-                          <div className="flex flex-wrap gap-1 mb-4">
-                            {room.amenities.slice(0, 3).map((a, i) => (
-                              <span key={i} className="text-[10px] px-2 py-0.5 rounded bg-slate-100 text-slate-600">
-                                {a}
-                              </span>
-                            ))}
-                          </div>
-                        </div>
-
-                        <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
-                          <Button
-                            size="small"
-                            icon={<Edit className="w-3.5 h-3.5" />}
-                            onClick={() => handleOpenRoomModal(room)}
-                            className="rounded-lg"
-                          >
-                            Edit
-                          </Button>
-                          <Popconfirm
-                            title="Delete Room?"
-                            description="Make sure there are no pending or confirmed bookings in this room."
-                            onConfirm={() => handleDeleteRoom(room._id)}
-                            okText="Yes, Delete"
-                            cancelText="Cancel"
-                            okButtonProps={{ danger: true }}
-                          >
-                            <Button size="small" danger icon={<Trash2 className="w-3.5 h-3.5" />} className="rounded-lg" />
-                          </Popconfirm>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
+                <RoomsTab
+                  rooms={filteredRooms}
+                  typeFilter={roomTypeFilter}
+                  onTypeFilterChange={setRoomTypeFilter}
+                  statusFilter={roomStatusFilter}
+                  onStatusFilterChange={setRoomStatusFilter}
+                  uploadingRoomId={uploadingRoomId}
+                  onAddRoom={() => handleOpenRoomModal()}
+                  onEditRoom={handleOpenRoomModal}
+                  onDeleteRoom={handleDeleteRoom}
+                  onUploadRoomPhoto={(roomId) => {
+                    setTargetRoomForUpload(roomId);
+                    roomFileInputRef.current?.click();
+                  }}
+                />
+              ),
+            },
+            {
+              key: 'property',
+              label: (
+                <span className="font-bold text-xs sm:text-sm px-1 flex items-center gap-1.5">
+                  <ImageIcon className="w-4 h-4" />
+                  <span>Property & Gallery</span>
+                </span>
+              ),
+              children: (
+                <PropertyTab
+                  hostel={hostel}
+                  uploadingImages={uploadingHostelImages}
+                  onUploadPhotos={() => hostelFileInputRef.current?.click()}
+                  onEditHostel={handleOpenHostelModal}
+                />
+              ),
+            },
+            {
+              key: 'payments',
+              label: (
+                <span className="font-bold text-xs sm:text-sm px-1 flex items-center gap-1.5">
+                  <CreditCard className="w-4 h-4" />
+                  <span>Revenue & Payments ({payments.length})</span>
+                </span>
+              ),
+              children: (
+                <PaymentsTab
+                  revenueChart={hostelRevenueChart}
+                  bookings={analyticsBookings}
+                  totalRevenue={stats?.revenue?.total || 0}
+                  payments={filteredPayments}
+                  paymentSearch={paymentSearch}
+                  onPaymentSearchChange={setPaymentSearch}
+                  page={paymentPage}
+                  onPageChange={setPaymentPage}
+                  onOpenReceipt={handleOpenReceipt}
+                />
               ),
             },
           ]}
         />
       </div>
 
-      {/* Add / Edit Room Modal */}
-      <Modal
+      <BookingDetailsDrawer
+        booking={selectedBookingDetail}
+        onClose={() => setSelectedBookingDetail(null)}
+      />
+
+      <RoomFormModal
         open={roomModalOpen}
+        editingRoom={editingRoom}
+        hostelAmenities={hostel.amenities}
+        saving={savingRoom}
         onCancel={() => setRoomModalOpen(false)}
-        footer={null}
-        title={editingRoom ? `Edit Room ${editingRoom.roomNumber}` : 'Add New Room'}
-        width={560}
-        centered
-      >
-        <Form form={roomForm} layout="vertical" onFinish={handleSaveRoom} className="pt-2">
-          <div className="grid grid-cols-2 gap-3">
-            <Form.Item
-              name="roomNumber"
-              label="Room Number / Identifier"
-              rules={[{ required: true, message: 'Room number required' }]}
-            >
-              <Input placeholder="e.g. 101, A-204" />
-            </Form.Item>
-            <Form.Item name="floor" label="Floor Number">
-              <InputNumber min={0} className="w-full" />
-            </Form.Item>
-          </div>
+        onSubmit={handleSaveRoom}
+      />
 
-          <div className="grid grid-cols-2 gap-3">
-            <Form.Item
-              name="roomType"
-              label="Room Sharing Type"
-              rules={[{ required: true }]}
-            >
-              <Select
-                options={[
-                  { value: 'Single', label: 'Single Private' },
-                  { value: 'Double', label: 'Double Sharing' },
-                  { value: 'Triple', label: 'Triple Sharing' },
-                  { value: 'Dormitory', label: 'Dormitory' },
-                ]}
-              />
-            </Form.Item>
-            <Form.Item
-              name="capacity"
-              label="Total Beds / Capacity"
-              rules={[{ required: true }]}
-            >
-              <InputNumber min={1} max={10} className="w-full" />
-            </Form.Item>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <Form.Item
-              name="pricePerMonth"
-              label="Price Per Month per Bed (₹)"
-              rules={[{ required: true }]}
-            >
-              <InputNumber min={1000} step={500} className="w-full" />
-            </Form.Item>
-            <Form.Item
-              name="pricePerDay"
-              label="Price Per Day per Bed (₹)"
-              rules={[{ required: true }]}
-            >
-              <InputNumber min={50} step={50} className="w-full" />
-            </Form.Item>
-          </div>
-
-          <Form.Item name="status" label="Availability Status">
-            <Select
-              options={[
-                { value: 'available', label: 'Available for Booking' },
-                { value: 'occupied', label: 'Fully Occupied' },
-                { value: 'maintenance', label: 'Under Maintenance' },
-              ]}
-            />
-          </Form.Item>
-
-          <Form.Item name="amenities" label="Room Amenities">
-            <Select
-              mode="tags"
-              placeholder="Add amenities"
-              options={[
-                { value: 'Attached Bathroom', label: 'Attached Bathroom' },
-                { value: 'Air Conditioning', label: 'Air Conditioning' },
-                { value: 'Study Table & Chair', label: 'Study Table & Chair' },
-                { value: 'Wardrobe', label: 'Wardrobe' },
-                { value: 'High-Speed WiFi', label: 'High-Speed WiFi' },
-                { value: 'Balcony', label: 'Balcony' },
-              ]}
-            />
-          </Form.Item>
-
-          <Form.Item name="description" label="Short Description">
-            <Input.TextArea rows={2} placeholder="Ventilation, lighting, storage details..." />
-          </Form.Item>
-
-          <div className="flex justify-end gap-2 pt-2">
-            <Button onClick={() => setRoomModalOpen(false)}>Cancel</Button>
-            <Button type="primary" htmlType="submit" loading={savingRoom} className="bg-indigo-600">
-              Save Room
-            </Button>
-          </div>
-        </Form>
-      </Modal>
-
-      {/* Edit Hostel Profile Modal */}
-      <Modal
+      <HostelProfileModal
         open={hostelModalOpen}
+        hostel={hostel}
+        saving={savingHostel}
         onCancel={() => setHostelModalOpen(false)}
-        footer={null}
-        title="Edit Hostel Details & House Rules"
-        width={680}
-        centered
-      >
-        <Form form={hostelForm} layout="vertical" onFinish={handleSaveHostel} className="pt-2">
-          <Form.Item name="name" label="Hostel Name" rules={[{ required: true }]}>
-            <Input />
-          </Form.Item>
+        onSubmit={handleSaveHostel}
+      />
 
-          <div className="grid grid-cols-2 gap-3">
-            <Form.Item name="genderType" label="Gender Category">
-              <Select
-                options={[
-                  { value: 'boys', label: 'Boys Only' },
-                  { value: 'girls', label: 'Girls Only' },
-                  { value: 'coed', label: 'Co-ed Living' },
-                ]}
-              />
-            </Form.Item>
-            <Form.Item name="startingPrice" label="Starting Price / Month (₹)">
-              <InputNumber min={1000} className="w-full" />
-            </Form.Item>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <Form.Item name="contactPhone" label="Contact Phone">
-              <Input />
-            </Form.Item>
-            <Form.Item name="contactEmail" label="Contact Email">
-              <Input />
-            </Form.Item>
-          </div>
-
-          <Form.Item name="address" label="Full Address">
-            <Input />
-          </Form.Item>
-
-          <div className="grid grid-cols-3 gap-3">
-            <Form.Item name="city" label="City">
-              <Input />
-            </Form.Item>
-            <Form.Item name="state" label="State">
-              <Input />
-            </Form.Item>
-            <Form.Item name="pincode" label="Pincode">
-              <Input />
-            </Form.Item>
-          </div>
-
-          <Form.Item name="description" label="Hostel Description">
-            <Input.TextArea rows={3} />
-          </Form.Item>
-
-          <Form.Item name="rules" label="House Rules (One per line)">
-            <Input.TextArea rows={3} placeholder="Enter each rule on a new line..." />
-          </Form.Item>
-
-          <div className="flex justify-end gap-2 pt-2">
-            <Button onClick={() => setHostelModalOpen(false)}>Cancel</Button>
-            <Button type="primary" htmlType="submit" loading={savingHostel} className="bg-indigo-600">
-              Save Changes
-            </Button>
-          </div>
-        </Form>
-      </Modal>
-
-      {/* Reject Booking Modal */}
-      <Modal
+      <RejectBookingModal
         open={rejectModalOpen}
+        reason={rejectReason}
+        onReasonChange={setRejectReason}
         onCancel={() => setRejectModalOpen(false)}
-        title="Decline Booking Request"
-        onOk={handleRejectBooking}
-        okText="Decline Booking"
-        okButtonProps={{ danger: true, disabled: !rejectReason.trim() }}
-      >
-        <p className="text-xs text-slate-500 mb-3">
-          Please provide a reason to notify the student why their booking could not be accommodated:
-        </p>
-        <Input.TextArea
-          rows={3}
-          value={rejectReason}
-          onChange={(e) => setRejectReason(e.target.value)}
-          placeholder="e.g. Room undergoing unexpected maintenance, or gender category mismatch..."
-        />
-      </Modal>
+        onSubmit={handleRejectBooking}
+      />
+
+      {/* Receipt Modal */}
+      <ReceiptModal
+        open={receiptModalOpen}
+        receiptData={receiptData}
+        onClose={() => setReceiptModalOpen(false)}
+      />
 
     </div>
   );

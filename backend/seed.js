@@ -240,8 +240,7 @@ export const seedData = async (auto = false) => {
       roomType: 'Single',
       capacity: 1,
       pricePerMonth: 12000,
-      pricePerDay: 450,
-      amenities: ['Private Attached Bathroom', 'Air Conditioning', 'Ergonomic Desk & Chair', 'Large Wardrobe', 'Balcony'],
+      amenities: ['Air Conditioning', 'High-Speed WiFi'],
       images: [
         'https://images.unsplash.com/photo-1595526114035-0d45ed16cfbf?auto=format&fit=crop&w=800&q=80',
       ],
@@ -256,8 +255,7 @@ export const seedData = async (auto = false) => {
       roomType: 'Double',
       capacity: 2,
       pricePerMonth: 8500,
-      pricePerDay: 320,
-      amenities: ['Attached Bathroom', 'Air Conditioning', 'Twin Study Desks', 'Twin Wardrobes'],
+      amenities: ['Air Conditioning', 'High-Speed WiFi'],
       images: [
         'https://images.unsplash.com/photo-1522771739844-6a9f6d5f14af?auto=format&fit=crop&w=800&q=80',
       ],
@@ -272,8 +270,7 @@ export const seedData = async (auto = false) => {
       roomType: 'Triple',
       capacity: 3,
       pricePerMonth: 7500,
-      pricePerDay: 280,
-      amenities: ['Attached Bathroom', 'Ceiling Fans & Cooler', 'Individual Lockers', 'Study Nook'],
+      amenities: ['High-Speed WiFi'],
       images: [
         'https://images.unsplash.com/photo-1590490360182-c33d57733427?auto=format&fit=crop&w=800&q=80',
       ],
@@ -289,8 +286,7 @@ export const seedData = async (auto = false) => {
       roomType: 'Single',
       capacity: 1,
       pricePerMonth: 11000,
-      pricePerDay: 420,
-      amenities: ['Attached Washroom', 'Air Conditioning', 'Full Length Mirror & Dressing Table', 'Bookshelf'],
+      amenities: ['Air Conditioning'],
       images: [
         'https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?auto=format&fit=crop&w=800&q=80',
       ],
@@ -305,8 +301,7 @@ export const seedData = async (auto = false) => {
       roomType: 'Double',
       capacity: 2,
       pricePerMonth: 6800,
-      pricePerDay: 260,
-      amenities: ['Attached Washroom', 'Twin Desks', 'Custom Wardrobes', 'High Speed WiFi'],
+      amenities: ['High-Speed WiFi'],
       images: [
         'https://images.unsplash.com/photo-1618773928121-c32242e63f39?auto=format&fit=crop&w=800&q=80',
       ],

@@ -6,9 +6,14 @@ import { HostelCard } from '../components/HostelCard';
 import { Search, Filter, RotateCcw, Building2, SlidersHorizontal, MapPin } from 'lucide-react';
 import { Input, Select, Slider, Checkbox, Button, Spin, Empty, Pagination } from 'antd';
 import { useLiveRefresh } from '../hooks/useLiveRefresh';
+import { useHostelCities } from '../hooks/useHostelCities';
+
+const MIN_MONTHLY_PRICE = 3000;
+const MAX_MONTHLY_PRICE = 25000;
 
 export const HostelsPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
+  const cityOptions = useHostelCities();
 
   const [hostels, setHostels] = useState<Hostel[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
@@ -20,7 +25,14 @@ export const HostelsPage: React.FC = () => {
   const [search, setSearch] = useState<string>(searchParams.get('search') || '');
   const [city, setCity] = useState<string>(searchParams.get('city') || 'all');
   const [genderType, setGenderType] = useState<string>(searchParams.get('genderType') || 'all');
-  const [priceRange, setPriceRange] = useState<[number, number]>([3000, 20000]);
+  const [priceRange, setPriceRange] = useState<[number, number]>([
+    MIN_MONTHLY_PRICE,
+    MAX_MONTHLY_PRICE,
+  ]);
+  const [appliedPriceRange, setAppliedPriceRange] = useState<[number, number]>([
+    MIN_MONTHLY_PRICE,
+    MAX_MONTHLY_PRICE,
+  ]);
   const [selectedAmenities, setSelectedAmenities] = useState<string[]>([]);
   const [sortBy, setSortBy] = useState<string>('createdAt');
 
@@ -47,8 +59,12 @@ export const HostelsPage: React.FC = () => {
       if (search.trim()) params.search = search.trim();
       if (city !== 'all') params.city = city;
       if (genderType !== 'all') params.genderType = genderType;
-      if (priceRange[0] > 3000) params.minPrice = priceRange[0];
-      if (priceRange[1] < 20000) params.maxPrice = priceRange[1];
+      if (appliedPriceRange[0] > MIN_MONTHLY_PRICE) {
+        params.minPrice = appliedPriceRange[0];
+      }
+      if (appliedPriceRange[1] < MAX_MONTHLY_PRICE) {
+        params.maxPrice = appliedPriceRange[1];
+      }
       if (selectedAmenities.length > 0) params.amenities = selectedAmenities.join(',');
 
       const res = await hostelApi.getAll(params);
@@ -65,7 +81,7 @@ export const HostelsPage: React.FC = () => {
 
   useEffect(() => {
     fetchHostels();
-  }, [page, city, genderType, sortBy, selectedAmenities]);
+  }, [page, city, genderType, sortBy, selectedAmenities, appliedPriceRange]);
 
   useLiveRefresh(() => fetchHostels(true), 30000);
 
@@ -78,7 +94,8 @@ export const HostelsPage: React.FC = () => {
     setSearch('');
     setCity('all');
     setGenderType('all');
-    setPriceRange([3000, 20000]);
+    setPriceRange([MIN_MONTHLY_PRICE, MAX_MONTHLY_PRICE]);
+    setAppliedPriceRange([MIN_MONTHLY_PRICE, MAX_MONTHLY_PRICE]);
     setSelectedAmenities([]);
     setSortBy('createdAt');
     setPage(1);
@@ -154,13 +171,7 @@ export const HostelsPage: React.FC = () => {
                 setPage(1);
               }}
               className="w-full"
-              options={[
-                { value: 'all', label: 'All Cities' },
-                { value: 'Bangalore', label: 'Bangalore' },
-                { value: 'Pune', label: 'Pune' },
-                { value: 'Delhi', label: 'Delhi' },
-                { value: 'Mumbai', label: 'Mumbai' },
-              ]}
+              options={cityOptions}
             />
           </div>
 
@@ -197,14 +208,16 @@ export const HostelsPage: React.FC = () => {
             </div>
             <Slider
               range
-              min={3000}
-              max={25000}
+              min={MIN_MONTHLY_PRICE}
+              max={MAX_MONTHLY_PRICE}
               step={500}
               value={priceRange}
               onChange={(val) => setPriceRange(val as [number, number])}
-              onAfterChange={() => {
+              onAfterChange={(value) => {
+                const nextRange = value as [number, number];
+                setPriceRange(nextRange);
+                setAppliedPriceRange(nextRange);
                 setPage(1);
-                fetchHostels();
               }}
             />
           </div>

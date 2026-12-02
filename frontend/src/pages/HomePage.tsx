@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { Select, Button, Spin } from 'antd';
 import { useLiveRefresh } from '../hooks/useLiveRefresh';
+import { useHostelCities } from '../hooks/useHostelCities';
 
 export const HomePage: React.FC = () => {
   const navigate = useNavigate();
@@ -28,6 +29,7 @@ export const HomePage: React.FC = () => {
   const [city, setCity] = useState<string>('all');
   const [genderType, setGenderType] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const cityOptions = useHostelCities();
 
   const fetchHostels = async (silent = false) => {
     try {
@@ -58,10 +60,10 @@ export const HomePage: React.FC = () => {
   };
 
   const cities = [
-    { name: 'Bangalore', count: '12+ Campuses', img: 'https://images.unsplash.com/photo-1596176530529-78163a4f7af2?auto=format&fit=crop&w=600&q=80' },
-    { name: 'Pune', count: '18+ Campuses', img: 'https://images.unsplash.com/photo-1570168007204-dfb528c6958f?auto=format&fit=crop&w=600&q=80' },
-    { name: 'Delhi', count: '25+ Campuses', img: 'https://images.unsplash.com/photo-1587474260584-136574528ed5?auto=format&fit=crop&w=600&q=80' },
-    { name: 'Mumbai', count: '15+ Campuses', img: 'https://images.unsplash.com/photo-1566552881560-0be862a7c445?auto=format&fit=crop&w=600&q=80' },
+    { name: 'Bangalore', count: '12+ Campuses', img: 'https://images.unsplash.com/photo-1596176530529-78163a4f7af2?auto=format&fit=crop&w=500&q=70' },
+    { name: 'Pune', count: '18+ Campuses', img: 'https://images.unsplash.com/photo-1570168007204-dfb528c6958f?auto=format&fit=crop&w=500&q=70' },
+    { name: 'Delhi', count: '25+ Campuses', img: 'https://images.unsplash.com/photo-1587474260584-136574528ed5?auto=format&fit=crop&w=500&q=70' },
+    { name: 'Mumbai', count: '15+ Campuses', img: 'https://images.unsplash.com/photo-1566552881560-0be862a7c445?auto=format&fit=crop&w=500&q=70' },
   ];
 
   return (
@@ -121,13 +123,7 @@ export const HomePage: React.FC = () => {
                     onChange={setCity}
                     className="w-full font-medium"
                     variant="borderless"
-                    options={[
-                      { value: 'all', label: 'All Cities' },
-                      { value: 'Bangalore', label: 'Bangalore' },
-                      { value: 'Pune', label: 'Pune' },
-                      { value: 'Delhi', label: 'Delhi' },
-                      { value: 'Mumbai', label: 'Mumbai' },
-                    ]}
+                    options={cityOptions}
                   />
                 </div>
 
@@ -218,6 +214,8 @@ export const HomePage: React.FC = () => {
                 src={c.img}
                 alt={c.name}
                 className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500"
+                loading="lazy"
+                decoding="async"
               />
               <div className="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-slate-950/30 to-transparent"></div>
               <div className="absolute bottom-4 left-4 text-white">

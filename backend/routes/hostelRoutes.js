@@ -1,6 +1,7 @@
 import express from 'express';
 import {
   getAllHostels,
+  getHostelCities,
   getHostelsForAdmin,
   getHostelById,
   createHostel,
@@ -16,6 +17,7 @@ import { upload } from '../middleware/uploadMiddleware.js';
 const router = express.Router();
 
 // Public routes
+router.get('/cities', getHostelCities);
 router.get('/', getAllHostels);
 
 // Protected routes (Specific routes must precede :id)
