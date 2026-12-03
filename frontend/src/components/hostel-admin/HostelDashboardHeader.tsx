@@ -83,20 +83,24 @@ export const HostelDashboardHeader: React.FC<HostelDashboardHeaderProps> = ({
               </Button>
             </Link>
           )}
-          <Button
-            onClick={onEditHostel}
-            className="rounded-xl font-bold bg-slate-800 text-slate-200 hover:text-white border-slate-700 hover:border-slate-500"
-          >
-            Edit Profile & Rules
-          </Button>
-          <Button
-            type="primary"
-            icon={<Plus className="w-4 h-4" />}
-            onClick={onAddRoom}
-            className="rounded-xl font-bold bg-indigo-600 hover:bg-indigo-700 shadow-md"
-          >
-            Add Room
-          </Button>
+          {hostel.status !== 'rejected' && (
+            <>
+              <Button
+                onClick={onEditHostel}
+                className="rounded-xl font-bold bg-slate-800 text-slate-200 hover:text-white border-slate-700 hover:border-slate-500"
+              >
+                Edit Profile & Rules
+              </Button>
+              <Button
+                type="primary"
+                icon={<Plus className="w-4 h-4" />}
+                onClick={onAddRoom}
+                className="rounded-xl font-bold bg-indigo-600 hover:bg-indigo-700 shadow-md"
+              >
+                Add Room
+              </Button>
+            </>
+          )}
         </div>
       </div>
 
@@ -107,7 +111,7 @@ export const HostelDashboardHeader: React.FC<HostelDashboardHeaderProps> = ({
           message="Hostel registration was declined"
           description={
             hostel.rejectionReason ||
-            'Please update your hostel profile details and contact platform support for re-review.'
+              'Contact platform support for further assistance.'
           }
           className="rounded-2xl"
         />

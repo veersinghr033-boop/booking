@@ -7,11 +7,16 @@ import {
   createHostel,
   updateHostel,
   uploadHostelImages,
+  deleteHostelImage,
   updateHostelStatus,
   deleteHostel,
   getMyHostel,
 } from '../controllers/hostelController.js';
-import { protect, authorize } from '../middleware/authMiddleware.js';
+import {
+  protect,
+  authorize,
+  ensureHostelAdminCanWrite,
+} from '../middleware/authMiddleware.js';
 import { upload } from '../middleware/uploadMiddleware.js';
 
 const router = express.Router();
@@ -25,14 +30,34 @@ router.get('/admin/all', protect, authorize('superadmin'), getHostelsForAdmin);
 router.get('/my/hostel', protect, authorize('hosteladmin'), getMyHostel);
 router.get('/:id', getHostelById);
 
-router.post('/', protect, authorize('hosteladmin', 'superadmin'), createHostel);
-router.put('/:id', protect, authorize('hosteladmin', 'superadmin'), updateHostel);
+router.post(
+  '/',
+  protect,
+  authorize('hosteladmin', 'superadmin'),
+  ensureHostelAdminCanWrite,
+  createHostel
+);
+router.put(
+  '/:id',
+  protect,
+  authorize('hosteladmin', 'superadmin'),
+  ensureHostelAdminCanWrite,
+  updateHostel
+);
 router.post(
   '/:id/images',
   protect,
   authorize('hosteladmin', 'superadmin'),
+  ensureHostelAdminCanWrite,
   upload.array('images', 8),
   uploadHostelImages
+);
+router.delete(
+  '/:id/images/:index',
+  protect,
+  authorize('hosteladmin', 'superadmin'),
+  ensureHostelAdminCanWrite,
+  deleteHostelImage
 );
 
 // Superadmin specific

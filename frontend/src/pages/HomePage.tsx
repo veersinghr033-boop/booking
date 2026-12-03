@@ -59,12 +59,13 @@ export const HomePage: React.FC = () => {
     navigate(`/hostels?${params.toString()}`);
   };
 
-  const cities = [
-    { name: 'Bangalore', count: '12+ Campuses', img: 'https://images.unsplash.com/photo-1596176530529-78163a4f7af2?auto=format&fit=crop&w=500&q=70' },
-    { name: 'Pune', count: '18+ Campuses', img: 'https://images.unsplash.com/photo-1570168007204-dfb528c6958f?auto=format&fit=crop&w=500&q=70' },
-    { name: 'Delhi', count: '25+ Campuses', img: 'https://images.unsplash.com/photo-1587474260584-136574528ed5?auto=format&fit=crop&w=500&q=70' },
-    { name: 'Mumbai', count: '15+ Campuses', img: 'https://images.unsplash.com/photo-1566552881560-0be862a7c445?auto=format&fit=crop&w=500&q=70' },
-  ];
+  const featuredCities = cityOptions
+    .filter((option) => option.value !== 'all')
+    .map((option) => ({
+      name: option.label,
+      value: option.value,
+      img: option.image,
+    }));
 
   return (
     <div className="space-y-20 pb-20">
@@ -204,25 +205,29 @@ export const HomePage: React.FC = () => {
         </div>
 
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4 sm:gap-6">
-          {cities.map((c, i) => (
+          {featuredCities.map((c) => (
             <div
-              key={i}
-              onClick={() => navigate(`/hostels?city=${c.name}`)}
+              key={c.value}
+              onClick={() => navigate(`/hostels?city=${encodeURIComponent(c.value)}`)}
               className="group relative h-48 rounded-2xl overflow-hidden cursor-pointer shadow-sm hover:shadow-lg transition-all"
             >
-              <img
-                src={c.img}
-                alt={c.name}
-                className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500"
-                loading="lazy"
-                decoding="async"
-              />
+              {c.img ? (
+                <img
+                  src={c.img}
+                  alt={`${c.name} hostel`}
+                  className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500"
+                  loading="lazy"
+                  decoding="async"
+                />
+              ) : (
+                <div className="absolute inset-0 bg-gradient-to-br from-indigo-200 to-slate-400" />
+              )}
               <div className="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-slate-950/30 to-transparent"></div>
               <div className="absolute bottom-4 left-4 text-white">
                 <h4 className="text-lg font-bold group-hover:text-indigo-300 transition-colors">
                   {c.name}
                 </h4>
-                <p className="text-xs text-slate-300">{c.count}</p>
+                <p className="text-xs text-slate-300">Explore hostels</p>
               </div>
             </div>
           ))}

@@ -1,5 +1,6 @@
 import jwt from 'jsonwebtoken';
 import User from '../models/User.js';
+import Hostel from '../models/Hostel.js';
 
 export const protect = async (req, res, next) => {
   let token = null;
@@ -59,4 +60,26 @@ export const authorize = (...roles) => {
     }
     next();
   };
+};
+
+export const ensureHostelAdminCanWrite = async (req, res, next) => {
+  if (req.user?.role !== 'hosteladmin') return next();
+
+  try {
+    const hostel = await Hostel.findOne({ adminId: req.user._id }).select(
+      'status rejectionReason'
+    );
+
+    if (hostel?.status === 'rejected') {
+      return res.status(403).json({
+        success: false,
+        message: 'Your hostel was rejected. Your dashboard is read-only.',
+        rejectionReason: hostel.rejectionReason,
+      });
+    }
+
+    return next();
+  } catch (error) {
+    return next(error);
+  }
 };

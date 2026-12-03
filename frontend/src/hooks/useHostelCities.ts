@@ -1,8 +1,13 @@
 import { useEffect, useState } from 'react';
 import { hostelApi } from '../services/api';
 
+interface HostelCity {
+  name: string;
+  image?: string;
+}
+
 export const useHostelCities = () => {
-  const [cities, setCities] = useState<string[]>([]);
+  const [cities, setCities] = useState<HostelCity[]>([]);
 
   useEffect(() => {
     let active = true;
@@ -11,7 +16,12 @@ export const useHostelCities = () => {
       .getCities()
       .then((response) => {
         if (active && response.data.success) {
-          setCities(response.data.cities);
+          setCities(
+            response.data.cities.map((city: HostelCity) => ({
+              name: city.name,
+              image: city.image || undefined,
+            }))
+          );
         }
       })
       .catch((error) => {
@@ -24,7 +34,11 @@ export const useHostelCities = () => {
   }, []);
 
   return [
-    { value: 'all', label: 'All Cities' },
-    ...cities.map((city) => ({ value: city, label: city })),
+    { value: 'all', label: 'All Cities', image: undefined },
+    ...cities.map((city) => ({
+      value: city.name,
+      label: city.name,
+      image: city.image,
+    })),
   ];
 };

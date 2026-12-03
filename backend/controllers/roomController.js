@@ -342,7 +342,11 @@ export const uploadRoomImages = async (req, res, next) => {
       if (url) urls.push(url);
     }
 
-    room.images.push(...urls);
+    if (req.body.primary === 'true') {
+      room.images.unshift(...urls);
+    } else {
+      room.images.push(...urls);
+    }
     await room.save();
 
     res.status(200).json({

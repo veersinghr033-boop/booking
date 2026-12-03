@@ -3,7 +3,10 @@ import Room from '../models/Room.js';
 import User from '../models/User.js';
 import Notification from '../models/Notification.js';
 import { processUploadedFile } from '../middleware/uploadMiddleware.js';
-import { getUnlistedAmenities, parseAmenities } from '../utils/amenityValidation.js';
+import {
+  parseAmenities,
+  preserveAssignedAmenities,
+} from '../utils/amenityValidation.js';
 
 const applyLowestRoomPrices = async (hostels) => {
   if (hostels.length === 0) return;
@@ -144,19 +147,26 @@ export const getAllHostels = async (req, res, next) => {
 // @access  Public
 export const getHostelCities = async (req, res, next) => {
   try {
-    const cityNames = await Hostel.distinct('city', { status: 'approved' });
-    const citiesByNormalizedName = new Map();
+    const cities = await Hostel.aggregate([
+      { $match: { status: 'approved', city: { $type: 'string', $regex: /\S/ } } },
+      {
+        $addFields: {
+          normalizedName: { $toLower: { $trim: { input: '$city' } } },
+          firstImage: { $arrayElemAt: [{ $ifNull: ['$images', []] }, 0] },
+          hasImage: { $gt: [{ $size: { $ifNull: ['$images', []] } }, 0] },
+        },
+      },
+      { $sort: { hasImage: -1, createdAt: -1 } },
+      {
+        $group: {
+          _id: '$normalizedName',
+          name: { $first: { $trim: { input: '$city' } } },
+          image: { $first: '$firstImage' },
+        },
+      },
+      { $sort: { name: 1 } },
+    ]);
 
-    cityNames.forEach((city) => {
-      if (typeof city !== 'string' || !city.trim()) return;
-
-      const normalizedName = city.trim().toLocaleLowerCase();
-      if (!citiesByNormalizedName.has(normalizedName)) {
-        citiesByNormalizedName.set(normalizedName, city.trim());
-      }
-    });
-
-    const cities = [...citiesByNormalizedName.values()].sort((a, b) => a.localeCompare(b));
     res.status(200).json({ success: true, cities });
   } catch (error) {
     next(error);
@@ -348,20 +358,14 @@ export const updateHostel = async (req, res, next) => {
     if (state) hostel.state = state;
     if (pincode) hostel.pincode = pincode;
     if (genderType) hostel.genderType = genderType;
+    let preservedAmenities = [];
     if (amenities !== undefined) {
       const nextAmenities = parseAmenities(amenities);
       const rooms = await Room.find({ hostelId: hostel._id }).select('amenities');
       const assignedAmenities = [...new Set(rooms.flatMap((room) => room.amenities))];
-      const amenitiesUsedByRooms = getUnlistedAmenities(assignedAmenities, nextAmenities);
-
-      if (amenitiesUsedByRooms.length > 0) {
-        return res.status(400).json({
-          success: false,
-          message: `Cannot remove hostel amenities assigned to rooms: ${amenitiesUsedByRooms.join(', ')}. Update those rooms first.`,
-        });
-      }
-
-      hostel.amenities = nextAmenities;
+      const mergedAmenities = preserveAssignedAmenities(nextAmenities, assignedAmenities);
+      hostel.amenities = mergedAmenities.amenities;
+      preservedAmenities = mergedAmenities.preservedAmenities;
     }
     if (rules) {
       hostel.rules = Array.isArray(rules) ? rules : JSON.parse(rules);
@@ -375,7 +379,10 @@ export const updateHostel = async (req, res, next) => {
 
     res.status(200).json({
       success: true,
-      message: 'Hostel updated successfully',
+      message: preservedAmenities.length
+        ? 'Hostel updated. Amenities assigned to rooms were kept on the hostel list.'
+        : 'Hostel updated successfully',
+      preservedAmenities,
       hostel,
     });
   } catch (error) {
@@ -410,12 +417,55 @@ export const uploadHostelImages = async (req, res, next) => {
       if (url) imageUrls.push(url);
     }
 
-    hostel.images.push(...imageUrls);
+    if (req.body.primary === 'true') {
+      hostel.images.unshift(...imageUrls);
+    } else {
+      hostel.images.push(...imageUrls);
+    }
     await hostel.save();
 
     res.status(200).json({
       success: true,
       message: 'Images uploaded successfully',
+      images: hostel.images,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Delete a hostel image
+// @route   DELETE /api/hostels/:id/images/:index
+// @access  Private (Hostel Admin / Super Admin)
+export const deleteHostelImage = async (req, res, next) => {
+  try {
+    const imageIndex = Number(req.params.index);
+    if (!Number.isInteger(imageIndex) || imageIndex < 0) {
+      return res.status(400).json({ success: false, message: 'Invalid image index' });
+    }
+
+    const hostel = await Hostel.findById(req.params.id);
+    if (!hostel) {
+      return res.status(404).json({ success: false, message: 'Hostel not found' });
+    }
+
+    if (
+      req.user.role !== 'superadmin' &&
+      hostel.adminId.toString() !== req.user._id.toString()
+    ) {
+      return res.status(403).json({ success: false, message: 'Unauthorized' });
+    }
+
+    if (imageIndex >= hostel.images.length) {
+      return res.status(404).json({ success: false, message: 'Hostel image not found' });
+    }
+
+    hostel.images.splice(imageIndex, 1);
+    await hostel.save();
+
+    res.status(200).json({
+      success: true,
+      message: 'Hostel image deleted successfully',
       images: hostel.images,
     });
   } catch (error) {

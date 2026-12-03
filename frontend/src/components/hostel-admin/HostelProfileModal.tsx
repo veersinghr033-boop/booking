@@ -1,12 +1,15 @@
 import React, { useEffect } from 'react';
 import { Button, Form, Input, Modal, Select, Switch } from 'antd';
+import { Upload } from 'lucide-react';
 import { Hostel } from '../../types';
 
 interface HostelProfileModalProps {
   open: boolean;
   hostel: Hostel;
   saving: boolean;
+  uploadingImages: boolean;
   onCancel: () => void;
+  onUploadMainPhoto: () => void;
   onSubmit: (values: any) => void;
 }
 
@@ -14,7 +17,9 @@ export const HostelProfileModal: React.FC<HostelProfileModalProps> = ({
   open,
   hostel,
   saving,
+  uploadingImages,
   onCancel,
+  onUploadMainPhoto,
   onSubmit,
 }) => {
   const [form] = Form.useForm();
@@ -116,6 +121,33 @@ export const HostelProfileModal: React.FC<HostelProfileModalProps> = ({
         <Form.Item name="rules" label="House Rules (One per line)">
           <Input.TextArea rows={3} placeholder="Enter each rule on a new line..." />
         </Form.Item>
+
+        <div className="mb-4 rounded-xl border border-slate-200 p-3">
+          <div className="flex items-center justify-between gap-3 mb-2">
+            <div>
+              <p className="text-sm font-medium text-slate-700">Main Hostel Photo</p>
+              <p className="text-xs text-slate-500">Shown as the cover photo for your hostel</p>
+            </div>
+            <Button
+              icon={<Upload className="w-4 h-4" />}
+              loading={uploadingImages}
+              onClick={onUploadMainPhoto}
+            >
+              Upload Main Photo
+            </Button>
+          </div>
+          {hostel.images[0] ? (
+            <img
+              src={hostel.images[0]}
+              alt={`${hostel.name} main photo`}
+              className="w-full max-h-48 rounded-lg border border-slate-200 object-cover"
+            />
+          ) : (
+            <div className="flex h-36 items-center justify-center rounded-lg bg-slate-100 text-sm text-slate-500">
+              No main photo uploaded
+            </div>
+          )}
+        </div>
 
         <div className="flex justify-end gap-2 pt-2">
           <Button onClick={onCancel}>Cancel</Button>

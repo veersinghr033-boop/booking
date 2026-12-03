@@ -62,6 +62,8 @@ export const hostelApi = {
   updateStatus: (id: string, data: { status: string; rejectionReason?: string }) =>
     api.patch(`/hostels/${id}/status`, data),
   uploadImages: (id: string, formData: FormData) => api.post(`/hostels/${id}/images`, formData),
+  deleteImage: (id: string, imageIndex: number) =>
+    api.delete(`/hostels/${id}/images/${imageIndex}`),
 };
 
 // Room Services

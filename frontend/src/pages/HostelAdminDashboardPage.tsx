@@ -32,6 +32,7 @@ export const HostelAdminDashboardPage: React.FC = () => {
   const { user } = useAuth();
 
   const [hostel, setHostel] = useState<Hostel | null>(null);
+  const isReadOnly = hostel?.status === 'rejected';
   const [rooms, setRooms] = useState<Room[]>([]);
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [payments, setPayments] = useState<Payment[]>([]);
@@ -62,6 +63,8 @@ export const HostelAdminDashboardPage: React.FC = () => {
 
   // Image Upload States
   const [uploadingHostelImages, setUploadingHostelImages] = useState<boolean>(false);
+  const [hostelUploadAsMain, setHostelUploadAsMain] = useState<boolean>(false);
+  const [deletingHostelPhotoIndex, setDeletingHostelPhotoIndex] = useState<number | null>(null);
   const [uploadingRoomId, setUploadingRoomId] = useState<string | null>(null);
   const hostelFileInputRef = useRef<HTMLInputElement | null>(null);
   const roomFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -113,11 +116,24 @@ export const HostelAdminDashboardPage: React.FC = () => {
     }
   };
 
+  const ensureHostelWritable = () => {
+    if (!isReadOnly) return true;
+    message.error('Your hostel was rejected. This dashboard is read-only.');
+    return false;
+  };
+
   useEffect(() => {
     fetchHostelAdminData();
   }, []);
 
   useLiveRefresh(() => fetchHostelAdminData(true), 30000);
+
+  useEffect(() => {
+    if (!isReadOnly) return;
+    setRoomModalOpen(false);
+    setHostelModalOpen(false);
+    setRejectModalOpen(false);
+  }, [isReadOnly]);
 
   // Filtered bookings, rooms, payments
   const filteredBookings = useMemo(() => {
@@ -189,24 +205,54 @@ export const HostelAdminDashboardPage: React.FC = () => {
 
   // Room create / edit
   const handleOpenRoomModal = (room?: Room) => {
+    if (!ensureHostelWritable()) return;
     setEditingRoom(room || null);
     setRoomModalOpen(true);
   };
 
   const handleSaveRoom = async (values: any) => {
-    if (!hostel) return;
+    if (!hostel || !ensureHostelWritable()) return;
     try {
       setSavingRoom(true);
+      const { mainImage, ...roomValues } = values;
+      let roomId: string;
+
       if (editingRoom) {
-        const res = await roomApi.update(editingRoom._id, values);
-        if (res.data.success) {
-          message.success('Room updated successfully');
+        const res = await roomApi.update(editingRoom._id, roomValues);
+        if (!res.data.success) {
+          message.error(res.data.message || 'Failed to update room');
+          return;
         }
+        roomId = editingRoom._id;
       } else {
-        const res = await roomApi.create({ ...values, hostelId: hostel._id });
-        if (res.data.success) {
-          message.success('Room added successfully');
+        const res = await roomApi.create({ ...roomValues, hostelId: hostel._id });
+        if (!res.data.success || !res.data.room?._id) {
+          message.error(res.data.message || 'Failed to create room');
+          return;
         }
+        roomId = res.data.room._id;
+      }
+
+      let imageUploadError: string | null = null;
+      if (mainImage) {
+        const formData = new FormData();
+        formData.append('images', mainImage);
+        formData.append('primary', 'true');
+
+        try {
+          const imageRes = await roomApi.uploadImages(roomId, formData);
+          if (!imageRes.data.success) {
+            imageUploadError = imageRes.data.message || 'Image upload failed';
+          }
+        } catch (err: any) {
+          imageUploadError = err.response?.data?.message || err.message || 'Image upload failed';
+        }
+      }
+
+      if (imageUploadError) {
+        message.error(`Room saved, but the main photo could not be uploaded: ${imageUploadError}`);
+      } else {
+        message.success(editingRoom ? 'Room updated successfully' : 'Room added successfully');
       }
       setRoomModalOpen(false);
       fetchHostelAdminData(true);
@@ -218,6 +264,7 @@ export const HostelAdminDashboardPage: React.FC = () => {
   };
 
   const handleDeleteRoom = async (roomId: string) => {
+    if (!ensureHostelWritable()) return;
     try {
       const res = await roomApi.delete(roomId);
       if (res.data.success) {
@@ -231,11 +278,14 @@ export const HostelAdminDashboardPage: React.FC = () => {
 
   // Image Uploads
   const handleUploadHostelPhotos = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (!hostel || !e.target.files || e.target.files.length === 0) return;
+    if (!hostel || !ensureHostelWritable() || !e.target.files || e.target.files.length === 0) {
+      return;
+    }
     const formData = new FormData();
     Array.from(e.target.files).forEach((file) => {
       formData.append('images', file);
     });
+    formData.append('primary', String(hostelUploadAsMain));
 
     try {
       setUploadingHostelImages(true);
@@ -248,12 +298,44 @@ export const HostelAdminDashboardPage: React.FC = () => {
       message.error(err.response?.data?.message || 'Image upload failed');
     } finally {
       setUploadingHostelImages(false);
+      setHostelUploadAsMain(false);
       e.target.value = '';
     }
   };
 
+  const openHostelPhotoPicker = (asMain = false) => {
+    setHostelUploadAsMain(asMain);
+    hostelFileInputRef.current?.click();
+  };
+
+  const handleDeleteHostelPhoto = async (imageIndex: number) => {
+    if (!hostel || !ensureHostelWritable()) return;
+
+    try {
+      setDeletingHostelPhotoIndex(imageIndex);
+      const res = await hostelApi.deleteImage(hostel._id, imageIndex);
+      if (res.data.success) {
+        message.success('Hostel photo deleted');
+        fetchHostelAdminData(true);
+      } else {
+        message.error(res.data.message || 'Failed to delete hostel photo');
+      }
+    } catch (err: any) {
+      message.error(err.response?.data?.message || 'Failed to delete hostel photo');
+    } finally {
+      setDeletingHostelPhotoIndex(null);
+    }
+  };
+
   const handleUploadRoomPhotos = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (!targetRoomForUpload || !e.target.files || e.target.files.length === 0) return;
+    if (
+      !ensureHostelWritable() ||
+      !targetRoomForUpload ||
+      !e.target.files ||
+      e.target.files.length === 0
+    ) {
+      return;
+    }
     const formData = new FormData();
     Array.from(e.target.files).forEach((file) => {
       formData.append('images', file);
@@ -281,6 +363,7 @@ export const HostelAdminDashboardPage: React.FC = () => {
     status: Booking['status'],
     rejectionReason?: string
   ) => {
+    if (!ensureHostelWritable()) return false;
     try {
       const payload = { status, ...(rejectionReason ? { rejectionReason } : {}) };
       const res = await bookingApi.updateStatus(bookingId, payload);
@@ -329,12 +412,12 @@ export const HostelAdminDashboardPage: React.FC = () => {
 
   // Hostel profile edit
   const handleOpenHostelModal = () => {
-    if (!hostel) return;
+    if (!hostel || !ensureHostelWritable()) return;
     setHostelModalOpen(true);
   };
 
   const handleSaveHostel = async (values: any) => {
-    if (!hostel) return;
+    if (!hostel || !ensureHostelWritable()) return;
     try {
       setSavingHostel(true);
       const payload = {
@@ -343,7 +426,13 @@ export const HostelAdminDashboardPage: React.FC = () => {
       };
       const res = await hostelApi.update(hostel._id, payload);
       if (res.data.success) {
-        message.success('Hostel details updated successfully');
+        if (res.data.preservedAmenities?.length) {
+          message.warning(
+            `Hostel details updated. These amenities remain because rooms use them: ${res.data.preservedAmenities.join(', ')}`
+          );
+        } else {
+          message.success('Hostel details updated successfully');
+        }
         setHostelModalOpen(false);
         fetchHostelAdminData(true);
       }
@@ -355,6 +444,7 @@ export const HostelAdminDashboardPage: React.FC = () => {
   };
 
   const handleRegisterHostel = async (values: any) => {
+    if (!ensureHostelWritable()) return;
     try {
       setSubmittingRegistration(true);
       const res = await hostelApi.create({
@@ -426,23 +516,26 @@ export const HostelAdminDashboardPage: React.FC = () => {
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 space-y-6 sm:space-y-8">
-      {/* Hidden file inputs for gallery & room image uploads */}
-      <input
-        ref={hostelFileInputRef}
-        type="file"
-        accept=".jpg,.jpeg,.png,.webp,.svg"
-        multiple
-        className="hidden"
-        onChange={handleUploadHostelPhotos}
-      />
-      <input
-        ref={roomFileInputRef}
-        type="file"
-        accept=".jpg,.jpeg,.png,.webp,.svg"
-        multiple
-        className="hidden"
-        onChange={handleUploadRoomPhotos}
-      />
+      {!isReadOnly && (
+        <>
+          <input
+            ref={hostelFileInputRef}
+            type="file"
+            accept=".jpg,.jpeg,.png,.webp,.svg"
+             multiple={!hostelUploadAsMain}
+            className="hidden"
+            onChange={handleUploadHostelPhotos}
+          />
+          <input
+            ref={roomFileInputRef}
+            type="file"
+            accept=".jpg,.jpeg,.png,.webp,.svg"
+            multiple
+            className="hidden"
+            onChange={handleUploadRoomPhotos}
+          />
+        </>
+      )}
 
       <HostelDashboardHeader
         hostel={hostel}
@@ -483,6 +576,7 @@ export const HostelAdminDashboardPage: React.FC = () => {
                   bookings={filteredBookings}
                   visibleBookings={visibleBookings}
                   search={bookingSearch}
+                  readOnly={isReadOnly}
                   onSearchChange={setBookingSearch}
                   statusFilter={bookingStatusFilter}
                   onStatusFilterChange={setBookingStatusFilter}
@@ -513,6 +607,7 @@ export const HostelAdminDashboardPage: React.FC = () => {
                   onTypeFilterChange={setRoomTypeFilter}
                   statusFilter={roomStatusFilter}
                   onStatusFilterChange={setRoomStatusFilter}
+                  readOnly={isReadOnly}
                   uploadingRoomId={uploadingRoomId}
                   onAddRoom={() => handleOpenRoomModal()}
                   onEditRoom={handleOpenRoomModal}
@@ -536,7 +631,10 @@ export const HostelAdminDashboardPage: React.FC = () => {
                 <PropertyTab
                   hostel={hostel}
                   uploadingImages={uploadingHostelImages}
-                  onUploadPhotos={() => hostelFileInputRef.current?.click()}
+                  deletingPhotoIndex={deletingHostelPhotoIndex}
+                  readOnly={isReadOnly}
+                  onUploadPhotos={() => openHostelPhotoPicker()}
+                  onDeletePhoto={handleDeleteHostelPhoto}
                   onEditHostel={handleOpenHostelModal}
                 />
               ),
@@ -573,7 +671,7 @@ export const HostelAdminDashboardPage: React.FC = () => {
       />
 
       <RoomFormModal
-        open={roomModalOpen}
+        open={roomModalOpen && !isReadOnly}
         editingRoom={editingRoom}
         hostelAmenities={hostel.amenities}
         saving={savingRoom}
@@ -582,15 +680,17 @@ export const HostelAdminDashboardPage: React.FC = () => {
       />
 
       <HostelProfileModal
-        open={hostelModalOpen}
+        open={hostelModalOpen && !isReadOnly}
         hostel={hostel}
         saving={savingHostel}
+        uploadingImages={uploadingHostelImages}
         onCancel={() => setHostelModalOpen(false)}
+        onUploadMainPhoto={() => openHostelPhotoPicker(true)}
         onSubmit={handleSaveHostel}
       />
 
       <RejectBookingModal
-        open={rejectModalOpen}
+        open={rejectModalOpen && !isReadOnly}
         reason={rejectReason}
         onReasonChange={setRejectReason}
         onCancel={() => setRejectModalOpen(false)}

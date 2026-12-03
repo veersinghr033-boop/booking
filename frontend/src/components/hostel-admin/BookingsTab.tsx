@@ -12,6 +12,7 @@ interface BookingsTabProps {
   search: string;
   onSearchChange: (value: string) => void;
   statusFilter: string;
+  readOnly?: boolean;
   onStatusFilterChange: (status: string) => void;
   page: number;
   onPageChange: (page: number) => void;
@@ -36,6 +37,7 @@ export const BookingsTab: React.FC<BookingsTabProps> = ({
   search,
   onSearchChange,
   statusFilter,
+  readOnly = false,
   onStatusFilterChange,
   page,
   onPageChange,
@@ -85,7 +87,9 @@ export const BookingsTab: React.FC<BookingsTabProps> = ({
                 <th className="w-[16%] py-3 px-3">Stay Dates</th>
                 <th className="w-[10%] py-3 px-3">Total Rent</th>
                 <th className="w-[14%] py-3 px-3">Status</th>
-                <th className="w-[15%] py-3 px-3 text-right">Actions</th>
+                <th className="w-[15%] py-3 px-3 text-right">
+                  {readOnly ? 'Details' : 'Actions'}
+                </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -144,7 +148,7 @@ export const BookingsTab: React.FC<BookingsTabProps> = ({
                       className="rounded-lg"
                     />
 
-                    {booking.status === 'Pending' && (
+                    {!readOnly && booking.status === 'Pending' && (
                       <>
                         <Button
                           size="small"
@@ -165,7 +169,9 @@ export const BookingsTab: React.FC<BookingsTabProps> = ({
                       </>
                     )}
 
-                    {booking.status === 'Confirmed' && booking.paymentStatus === 'Paid' && (
+                    {!readOnly &&
+                      booking.status === 'Confirmed' &&
+                      booking.paymentStatus === 'Paid' && (
                       booking.checkInActual ? (
                         <Button
                           size="small"
@@ -185,7 +191,7 @@ export const BookingsTab: React.FC<BookingsTabProps> = ({
                       )
                     )}
 
-                    {booking.status === 'CheckedIn' && (
+                    {!readOnly && booking.status === 'CheckedIn' && (
                       <Button
                         size="small"
                         onClick={() => onUpdateStatus(booking._id, 'Completed')}

@@ -8,7 +8,11 @@ import {
   updateBookingStatus,
   cancelBooking,
 } from '../controllers/bookingController.js';
-import { protect, authorize } from '../middleware/authMiddleware.js';
+import {
+  protect,
+  authorize,
+  ensureHostelAdminCanWrite,
+} from '../middleware/authMiddleware.js';
 
 const router = express.Router();
 
@@ -21,7 +25,12 @@ router.get('/my', authorize('student'), getMyBookings);
 router.post('/', authorize('student'), createBooking);
 
 router.get('/:id', getBookingById);
-router.patch('/:id/status', authorize('hosteladmin', 'superadmin'), updateBookingStatus);
-router.post('/:id/cancel', cancelBooking);
+router.patch(
+  '/:id/status',
+  authorize('hosteladmin', 'superadmin'),
+  ensureHostelAdminCanWrite,
+  updateBookingStatus
+);
+router.post('/:id/cancel', ensureHostelAdminCanWrite, cancelBooking);
 
 export default router;

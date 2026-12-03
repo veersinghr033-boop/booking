@@ -1,19 +1,25 @@
 import React from 'react';
-import { Button, Tag } from 'antd';
-import { Upload } from 'lucide-react';
+import { Button, Popconfirm, Tag } from 'antd';
+import { Trash2, Upload } from 'lucide-react';
 import { Hostel } from '../../types';
 
 interface PropertyTabProps {
   hostel: Hostel;
   uploadingImages: boolean;
+  deletingPhotoIndex: number | null;
+  readOnly?: boolean;
   onUploadPhotos: () => void;
+  onDeletePhoto: (index: number) => void;
   onEditHostel: () => void;
 }
 
 export const PropertyTab: React.FC<PropertyTabProps> = ({
   hostel,
   uploadingImages,
+  deletingPhotoIndex,
+  readOnly = false,
   onUploadPhotos,
+  onDeletePhoto,
   onEditHostel,
 }) => (
   <div className="space-y-6 pt-2">
@@ -25,28 +31,48 @@ export const PropertyTab: React.FC<PropertyTabProps> = ({
             Upload high-quality photos of rooms, dining lounge, and exterior ({hostel.images.length} uploaded)
           </p>
         </div>
-        <Button
-          type="primary"
-          icon={<Upload className="w-4 h-4" />}
-          loading={uploadingImages}
-          onClick={onUploadPhotos}
-          className="rounded-xl bg-indigo-600 font-bold"
-        >
-          Upload Hostel Photos
-        </Button>
+        {!readOnly && (
+          <Button
+            type="primary"
+            icon={<Upload className="w-4 h-4" />}
+            loading={uploadingImages}
+            onClick={onUploadPhotos}
+            className="rounded-xl bg-indigo-600 font-bold"
+          >
+            Upload Hostel Photos
+          </Button>
+        )}
       </div>
 
       <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
         {hostel.images.map((image, index) => (
           <div
             key={index}
-            className="aspect-[16/10] rounded-xl overflow-hidden border border-slate-200 bg-white shadow-sm"
+            className="group relative aspect-[16/10] rounded-xl overflow-hidden border border-slate-200 bg-white shadow-sm"
           >
             <img
               src={image}
               alt={`${hostel.name} photo ${index + 1}`}
               className="w-full h-full object-cover hover:scale-105 transition-transform duration-300"
             />
+            {!readOnly && (
+              <Popconfirm
+                title={index === 0 ? 'Delete the main photo? The next photo will become the cover.' : 'Delete this hostel photo?'}
+                okText="Delete"
+                okButtonProps={{ danger: true }}
+                onConfirm={() => onDeletePhoto(index)}
+              >
+                <Button
+                  danger
+                  type="primary"
+                  size="small"
+                  icon={<Trash2 className="w-4 h-4" />}
+                  loading={deletingPhotoIndex === index}
+                  aria-label={`Delete hostel photo ${index + 1}`}
+                  className="absolute right-2 top-2 opacity-100 shadow-sm sm:opacity-0 sm:group-hover:opacity-100"
+                />
+              </Popconfirm>
+            )}
           </div>
         ))}
       </div>
@@ -56,9 +82,11 @@ export const PropertyTab: React.FC<PropertyTabProps> = ({
       <div className="rounded-2xl border border-slate-200 p-5 space-y-4 bg-white">
         <div className="flex items-center justify-between">
           <h3 className="text-base font-bold text-slate-900">Property Overview</h3>
-          <Button size="small" onClick={onEditHostel} className="rounded-lg font-semibold">
-            Edit Info
-          </Button>
+          {!readOnly && (
+            <Button size="small" onClick={onEditHostel} className="rounded-lg font-semibold">
+              Edit Info
+            </Button>
+          )}
         </div>
         <p className="text-xs text-slate-600 leading-relaxed whitespace-pre-line">
           {hostel.description}

@@ -11,3 +11,12 @@ export const getUnlistedAmenities = (amenities, allowedAmenities) => {
     amenities.filter((amenity) => !allowed.has(amenity.trim().toLowerCase()))
   )];
 };
+
+export const preserveAssignedAmenities = (amenities, assignedAmenities) => {
+  const preservedAmenities = getUnlistedAmenities(assignedAmenities, amenities);
+
+  return {
+    amenities: [...amenities, ...preservedAmenities],
+    preservedAmenities,
+  };
+};

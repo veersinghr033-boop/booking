@@ -1,8 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { authApi } from '../services/api';
-import { User as UserIcon, Lock, Mail, Phone, GraduationCap, MapPin, ShieldCheck } from 'lucide-react';
-import { Input, Button, message, Divider, Tag, Avatar } from 'antd';
+import { User as UserIcon, Lock, Upload } from 'lucide-react';
+import { Input, Button, message, Tag, Avatar } from 'antd';
 
 export const ProfilePage: React.FC = () => {
   const { user, refreshUser } = useAuth();
@@ -12,6 +12,8 @@ export const ProfilePage: React.FC = () => {
   const [college, setCollege] = useState<string>('');
   const [address, setAddress] = useState<string>('');
   const [updatingProfile, setUpdatingProfile] = useState<boolean>(false);
+  const [uploadingAvatar, setUploadingAvatar] = useState<boolean>(false);
+  const avatarInputRef = useRef<HTMLInputElement>(null);
 
   // Password fields
   const [currentPassword, setCurrentPassword] = useState<string>('');
@@ -27,6 +29,40 @@ export const ProfilePage: React.FC = () => {
       setAddress(user.address || '');
     }
   }, [user]);
+
+  const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    const allowedTypes = ['image/jpeg', 'image/png', 'image/webp'];
+    if (!allowedTypes.includes(file.type)) {
+      message.error('Choose a JPG, PNG, or WebP image');
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      message.error('Image must be 5 MB or smaller');
+      return;
+    }
+
+    try {
+      setUploadingAvatar(true);
+      const formData = new FormData();
+      formData.append('avatar', file);
+      const res = await authApi.updateProfile(formData);
+      if (!res.data.success) {
+        message.error(res.data.message || 'Failed to upload profile photo');
+        return;
+      }
+
+      await refreshUser();
+      message.success('Profile photo updated');
+    } catch (err: any) {
+      message.error(err.response?.data?.message || 'Failed to upload profile photo');
+    } finally {
+      setUploadingAvatar(false);
+    }
+  };
 
   const handleUpdateProfile = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -109,6 +145,24 @@ export const ProfilePage: React.FC = () => {
               </Tag>
             </div>
             <p className="text-xs text-slate-500 mt-0.5 break-all">{user?.email}</p>
+            <input
+              ref={avatarInputRef}
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              onChange={handleAvatarUpload}
+              className="hidden"
+              aria-label="Upload profile photo"
+            />
+            <Button
+              type="link"
+              size="small"
+              icon={<Upload className="w-3.5 h-3.5" />}
+              loading={uploadingAvatar}
+              onClick={() => avatarInputRef.current?.click()}
+              className="px-0 h-auto mt-1"
+            >
+              Change photo
+            </Button>
           </div>
         </div>
 

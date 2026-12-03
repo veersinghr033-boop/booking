@@ -11,6 +11,7 @@ interface RoomsTabProps {
   onTypeFilterChange: (value: string) => void;
   statusFilter: string;
   onStatusFilterChange: (value: string) => void;
+  readOnly?: boolean;
   uploadingRoomId: string | null;
   onAddRoom: () => void;
   onEditRoom: (room: Room) => void;
@@ -24,6 +25,7 @@ export const RoomsTab: React.FC<RoomsTabProps> = ({
   onTypeFilterChange,
   statusFilter,
   onStatusFilterChange,
+  readOnly = false,
   uploadingRoomId,
   onAddRoom,
   onEditRoom,
@@ -57,14 +59,16 @@ export const RoomsTab: React.FC<RoomsTabProps> = ({
           ]}
         />
       </div>
-      <Button
-        type="primary"
-        icon={<Plus className="w-4 h-4" />}
-        onClick={onAddRoom}
-        className="rounded-xl bg-indigo-600 font-bold"
-      >
-        Add Room
-      </Button>
+      {!readOnly && (
+        <Button
+          type="primary"
+          icon={<Plus className="w-4 h-4" />}
+          onClick={onAddRoom}
+          className="rounded-xl bg-indigo-600 font-bold"
+        >
+          Add Room
+        </Button>
+      )}
     </div>
 
     {rooms.length === 0 ? (
@@ -150,43 +154,44 @@ export const RoomsTab: React.FC<RoomsTabProps> = ({
                 </div>
               </div>
 
-              <div className="flex items-center justify-between gap-2 px-5 py-3 bg-slate-50/70 border-t border-slate-100">
-                <Button
-                  size="small"
-                  icon={<Upload className="w-3.5 h-3.5" />}
-                  loading={uploadingRoomId === room._id}
-                  onClick={() => onUploadRoomPhoto(room._id)}
-                  className="rounded-lg text-xs font-semibold"
-                >
-                  Upload Photo
-                </Button>
-
-                <div className="flex items-center gap-1.5">
+              {!readOnly && (
+                <div className="flex items-center justify-between gap-2 px-5 py-3 bg-slate-50/70 border-t border-slate-100">
                   <Button
                     size="small"
-                    icon={<Edit className="w-3.5 h-3.5" />}
-                    onClick={() => onEditRoom(room)}
-                    className="rounded-lg"
+                    icon={<Upload className="w-3.5 h-3.5" />}
+                    loading={uploadingRoomId === room._id}
+                    onClick={() => onUploadRoomPhoto(room._id)}
+                    className="rounded-lg text-xs font-semibold"
                   >
-                    Edit
+                    Upload Photo
                   </Button>
-                  <Popconfirm
-                    title="Delete Room?"
-                    description="Make sure there are no pending or confirmed bookings in this room."
-                    onConfirm={() => onDeleteRoom(room._id)}
-                    okText="Yes, Delete"
-                    cancelText="Cancel"
-                    okButtonProps={{ danger: true }}
-                  >
+                  <div className="flex items-center gap-1.5">
                     <Button
                       size="small"
-                      danger
-                      icon={<Trash2 className="w-3.5 h-3.5" />}
+                      icon={<Edit className="w-3.5 h-3.5" />}
+                      onClick={() => onEditRoom(room)}
                       className="rounded-lg"
-                    />
-                  </Popconfirm>
+                    >
+                      Edit
+                    </Button>
+                    <Popconfirm
+                      title="Delete Room?"
+                      description="Make sure there are no pending or confirmed bookings in this room."
+                      onConfirm={() => onDeleteRoom(room._id)}
+                      okText="Yes, Delete"
+                      cancelText="Cancel"
+                      okButtonProps={{ danger: true }}
+                    >
+                      <Button
+                        size="small"
+                        danger
+                        icon={<Trash2 className="w-3.5 h-3.5" />}
+                        className="rounded-lg"
+                      />
+                    </Popconfirm>
+                  </div>
                 </div>
-              </div>
+              )}
             </div>
           );
         })}
