@@ -34,12 +34,14 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
 
     try {
       setSubmitting(true);
-      const res = await reviewApi.add({ hostelId, rating, comment });
+      const res = await reviewApi.add({ hostelId, rating, comment: comment.trim() });
       if (res.data.success) {
         message.success('Thank you! Your review was submitted successfully.');
         setComment('');
         onSuccess();
         onClose();
+      } else {
+        message.error(res.data.message || 'Failed to submit review');
       }
     } catch (err: any) {
       message.error(err.response?.data?.message || 'Failed to submit review');

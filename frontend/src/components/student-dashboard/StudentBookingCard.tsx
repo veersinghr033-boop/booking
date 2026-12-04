@@ -27,7 +27,7 @@ const BookingStatusTag: React.FC<{ status: string }> = ({ status }) => {
     case 'Cancelled':
       return <Tag color="error" className="font-bold">CANCELLED</Tag>;
     case 'Rejected':
-      return <Tag color="default" className="font-bold">DECLINED</Tag>;
+      return <Tag color="default" className="font-bold">REJECTED</Tag>;
     default:
       return <Tag>{status}</Tag>;
   }

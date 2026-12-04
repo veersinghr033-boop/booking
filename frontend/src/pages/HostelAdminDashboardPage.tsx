@@ -51,7 +51,6 @@ export const HostelAdminDashboardPage: React.FC = () => {
   const [loading, setLoading] = useState<boolean>(true);
   const [refreshing, setRefreshing] = useState<boolean>(false);
 
-  // Room modal
   const [roomModalOpen, setRoomModalOpen] = useState<boolean>(false);
   const [editingRoom, setEditingRoom] = useState<Room | null>(null);
   const [savingRoom, setSavingRoom] = useState<boolean>(false);
@@ -315,7 +314,11 @@ export const HostelAdminDashboardPage: React.FC = () => {
       setDeletingHostelPhotoIndex(imageIndex);
       const res = await hostelApi.deleteImage(hostel._id, imageIndex);
       if (res.data.success) {
-        message.success('Hostel photo deleted');
+        message.success(
+          res.data.cloudinaryDeleted
+            ? 'Hostel photo deleted from the gallery and Cloudinary'
+            : 'Hostel photo removed from the gallery; the Cloudinary asset is shared, unmanaged, or already absent'
+        );
         fetchHostelAdminData(true);
       } else {
         message.error(res.data.message || 'Failed to delete hostel photo');

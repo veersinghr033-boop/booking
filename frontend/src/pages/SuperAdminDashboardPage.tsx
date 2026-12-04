@@ -104,7 +104,6 @@ export const SuperAdminDashboardPage: React.FC = () => {
 
   useLiveRefresh(() => fetchAdminData(true), 30000);
 
-  // Filtered lists
   const pendingHostels = useMemo(
     () => hostels.filter((h) => h.status === 'pending'),
     [hostels]

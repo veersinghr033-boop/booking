@@ -16,7 +16,7 @@ export const getBookingStatusTag = (status: string) => {
     case 'Cancelled':
       return <Tag color="error" className="font-bold m-0">CANCELLED</Tag>;
     case 'Rejected':
-      return <Tag color="default" className="font-bold m-0">DECLINED</Tag>;
+      return <Tag color="default" className="font-bold m-0">REJECTED</Tag>;
     default:
       return <Tag className="font-bold m-0">{status}</Tag>;
   }

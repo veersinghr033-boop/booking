@@ -46,8 +46,8 @@ export const RoomFormModal: React.FC<RoomFormModalProps> = ({
     form.resetFields();
     form.setFieldsValue({
       floor: 1,
-      roomType: 'Double',
-      capacity: 2,
+      roomType: 'Dormitory',
+      capacity: 4,
       pricePerMonth: 8000,
       status: 'available',
       amenities: [],
@@ -122,7 +122,7 @@ export const RoomFormModal: React.FC<RoomFormModalProps> = ({
             />
           </Form.Item>
           <Form.Item name="capacity" label="Total Beds / Capacity" rules={[{ required: true }]}>
-            <InputNumber min={1} max={10} className="w-full" />
+            <InputNumber min={1} max={100} className="w-full" />
           </Form.Item>
         </div>
 
@@ -166,10 +166,10 @@ export const RoomFormModal: React.FC<RoomFormModalProps> = ({
                 return unlistedAmenities.length === 0
                   ? Promise.resolve()
                   : Promise.reject(
-                      new Error(
-                        `Remove or add these to hostel amenities first: ${unlistedAmenities.join(', ')}`
-                      )
-                    );
+                    new Error(
+                      `Remove or add these to hostel amenities first: ${unlistedAmenities.join(', ')}`
+                    )
+                  );
               },
             },
           ]}

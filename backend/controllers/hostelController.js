@@ -7,6 +7,7 @@ import {
   parseAmenities,
   preserveAssignedAmenities,
 } from '../utils/amenityValidation.js';
+import { deleteCloudinaryImageIfUnused } from '../utils/cloudinaryImageCleanup.js';
 
 const applyLowestRoomPrices = async (hostels) => {
   if (hostels.length === 0) return;
@@ -417,10 +418,16 @@ export const uploadHostelImages = async (req, res, next) => {
       if (url) imageUrls.push(url);
     }
 
+    const uniqueImageUrls = [...new Set(imageUrls)];
     if (req.body.primary === 'true') {
-      hostel.images.unshift(...imageUrls);
+      const uploadedImages = new Set(uniqueImageUrls);
+      hostel.images = [
+        ...uniqueImageUrls,
+        ...hostel.images.filter((image) => !uploadedImages.has(image)),
+      ];
     } else {
-      hostel.images.push(...imageUrls);
+      const existingImages = new Set(hostel.images);
+      hostel.images.push(...uniqueImageUrls.filter((image) => !existingImages.has(image)));
     }
     await hostel.save();
 
@@ -460,13 +467,24 @@ export const deleteHostelImage = async (req, res, next) => {
       return res.status(404).json({ success: false, message: 'Hostel image not found' });
     }
 
+    const imageUrl = hostel.images[imageIndex];
+    const cloudinaryDeleted = await deleteCloudinaryImageIfUnused(imageUrl, {
+      hostelId: hostel._id,
+      sameHostelHasAnotherReference: hostel.images.some(
+        (image, index) => index !== imageIndex && image === imageUrl
+      ),
+    });
+
     hostel.images.splice(imageIndex, 1);
     await hostel.save();
 
     res.status(200).json({
       success: true,
-      message: 'Hostel image deleted successfully',
+      message: cloudinaryDeleted
+        ? 'Hostel image deleted from the gallery and Cloudinary'
+        : 'Hostel image removed from the gallery; the Cloudinary asset is shared, unmanaged, or already absent',
       images: hostel.images,
+      cloudinaryDeleted,
     });
   } catch (error) {
     next(error);

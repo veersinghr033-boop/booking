@@ -1,7 +1,7 @@
 import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
-import { randomUUID } from 'crypto';
+import { createHash } from 'crypto';
 import { fileURLToPath } from 'url';
 import cloudinary, { isCloudinaryConfigured } from '../config/cloudinary.js';
 
@@ -34,32 +34,59 @@ export const upload = multer({
   fileFilter,
 });
 
-const uploadToCloudinary = (file) =>
-  new Promise((resolve, reject) => {
-    const stream = cloudinary.uploader.upload_stream(
-      { folder: 'hostel-booking', resource_type: 'image' },
-      (error, result) => {
-        if (error) {
-          reject(error);
-          return;
-        }
-        if (!result?.secure_url) {
-          reject(new Error('Cloudinary did not return an image URL.'));
-          return;
-        }
-        resolve(result.secure_url);
-      }
-    );
+const getCloudinaryImage = async (publicId) => {
+  try {
+    return await cloudinary.api.resource(publicId, { resource_type: 'image' });
+  } catch (error) {
+    const statusCode = error?.error?.http_code || error?.http_code;
+    if (statusCode === 404) return null;
+    throw error;
+  }
+};
 
-    stream.on('error', reject);
-    stream.end(file.buffer);
-  });
+const uploadToCloudinary = async (file, contentHash) => {
+  const publicId = `hostel-booking/${contentHash}`;
+  const existingImage = await getCloudinaryImage(publicId);
+  if (existingImage?.secure_url) return existingImage.secure_url;
+
+  try {
+    return await new Promise((resolve, reject) => {
+      const stream = cloudinary.uploader.upload_stream(
+        {
+          folder: 'hostel-booking',
+          public_id: contentHash,
+          overwrite: false,
+          resource_type: 'image',
+        },
+        (error, result) => {
+          if (error) {
+            reject(error);
+            return;
+          }
+          if (!result?.secure_url) {
+            reject(new Error('Cloudinary did not return an image URL.'));
+            return;
+          }
+          resolve(result.secure_url);
+        }
+      );
+
+      stream.on('error', reject);
+      stream.end(file.buffer);
+    });
+  } catch (error) {
+    const imageUploadedInParallel = await getCloudinaryImage(publicId);
+    if (imageUploadedInParallel?.secure_url) return imageUploadedInParallel.secure_url;
+    throw error;
+  }
+};
 
 export const processUploadedFile = async (reqFile, req) => {
   if (!reqFile) return null;
 
+  const contentHash = createHash('sha256').update(reqFile.buffer).digest('hex');
   if (isCloudinaryConfigured()) {
-    return uploadToCloudinary(reqFile);
+    return uploadToCloudinary(reqFile, contentHash);
   }
 
   if (process.env.NODE_ENV === 'production') {
@@ -68,9 +95,13 @@ export const processUploadedFile = async (reqFile, req) => {
     );
   }
 
-  const filename = `file-${randomUUID()}${path.extname(reqFile.originalname).toLowerCase()}`;
+  const filename = `file-${contentHash}${path.extname(reqFile.originalname).toLowerCase()}`;
   await fs.promises.mkdir(uploadDir, { recursive: true });
-  await fs.promises.writeFile(path.join(uploadDir, filename), reqFile.buffer, { flag: 'wx' });
+  try {
+    await fs.promises.writeFile(path.join(uploadDir, filename), reqFile.buffer, { flag: 'wx' });
+  } catch (error) {
+    if (error.code !== 'EEXIST') throw error;
+  }
 
   return `${req.protocol}://${req.get('host')}/uploads/${filename}`;
 };

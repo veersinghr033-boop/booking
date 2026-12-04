@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
-import { hostelApi, reviewApi } from '../services/api';
-import { Hostel, Room, Review } from '../types';
+import { bookingApi, hostelApi, reviewApi } from '../services/api';
+import { Booking, Hostel, Room, Review } from '../types';
 import { RoomCard } from '../components/RoomCard';
 import { BookingModal } from '../components/BookingModal';
 import { ReviewModal } from '../components/ReviewModal';
@@ -32,6 +32,8 @@ export const HostelDetailsPage: React.FC = () => {
   const [hostel, setHostel] = useState<Hostel | null>(null);
   const [rooms, setRooms] = useState<Room[]>([]);
   const [reviews, setReviews] = useState<Review[]>([]);
+  const [canReview, setCanReview] = useState<boolean>(false);
+  const [checkingReviewEligibility, setCheckingReviewEligibility] = useState<boolean>(false);
   const [loading, setLoading] = useState<boolean>(true);
 
   // Modals
@@ -66,6 +68,44 @@ export const HostelDetailsPage: React.FC = () => {
   useEffect(() => {
     fetchHostelData();
   }, [id]);
+
+  useEffect(() => {
+    let active = true;
+
+    if (!id || !isAuthenticated || user?.role !== 'student') {
+      setCanReview(false);
+      setCheckingReviewEligibility(false);
+      return () => {
+        active = false;
+      };
+    }
+
+    setCanReview(false);
+    setCheckingReviewEligibility(true);
+    bookingApi
+      .getMyBookings()
+      .then((res) => {
+        if (active && res.data.success) {
+          setCanReview(
+            res.data.bookings.some(
+              (booking: Booking) =>
+                booking.hostelId?._id === id && booking.status === 'Completed'
+            )
+          );
+        }
+      })
+      .catch((err) => {
+        console.error('Failed to check review eligibility:', err);
+        if (active) message.error('Could not verify review eligibility. Try again from your bookings.');
+      })
+      .finally(() => {
+        if (active) setCheckingReviewEligibility(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [id, isAuthenticated, user?.role]);
 
   useLiveRefresh(() => fetchHostelData(true), 30000, Boolean(id));
 
@@ -155,9 +195,14 @@ export const HostelDetailsPage: React.FC = () => {
             <Button
               type="default"
               onClick={() => setReviewModalOpen(true)}
+              disabled={!canReview || checkingReviewEligibility}
               className="rounded-xl text-xs font-bold text-indigo-600 border-indigo-200 hover:border-indigo-500"
             >
-              Write Review
+              {checkingReviewEligibility
+                ? 'Checking review access'
+                : canReview
+                  ? 'Write Review'
+                  : 'Available after completed stay'}
             </Button>
           )}
         </div>

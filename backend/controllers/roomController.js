@@ -342,10 +342,16 @@ export const uploadRoomImages = async (req, res, next) => {
       if (url) urls.push(url);
     }
 
+    const uniqueUrls = [...new Set(urls)];
     if (req.body.primary === 'true') {
-      room.images.unshift(...urls);
+      const uploadedImages = new Set(uniqueUrls);
+      room.images = [
+        ...uniqueUrls,
+        ...room.images.filter((image) => !uploadedImages.has(image)),
+      ];
     } else {
-      room.images.push(...urls);
+      const existingImages = new Set(room.images);
+      room.images.push(...uniqueUrls.filter((image) => !existingImages.has(image)));
     }
     await room.save();
 
