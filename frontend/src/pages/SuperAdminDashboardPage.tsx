@@ -506,7 +506,7 @@ export const SuperAdminDashboardPage: React.FC = () => {
         onSubmit={handleRejectHostel}
       />
 
-      {/* Receipt Modal */}
+  
       <ReceiptModal
         open={receiptModalOpen}
         receiptData={receiptData}

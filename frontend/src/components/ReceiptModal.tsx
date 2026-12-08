@@ -167,7 +167,7 @@ export const ReceiptModal: React.FC<ReceiptModalProps> = ({
           </div>
         </div>
 
-        {/* Footer Actions */}
+       
         <div className="pt-4 border-t border-slate-100 flex items-center justify-end gap-3 print:hidden">
           <Button onClick={onClose} className="rounded-xl">
             Close

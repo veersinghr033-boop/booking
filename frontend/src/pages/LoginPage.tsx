@@ -66,39 +66,6 @@ export const LoginPage: React.FC = () => {
           <p className="text-xs text-slate-500 mt-1">Access your dashboard, bookings, or hostel management</p>
         </div>
 
-        {/* Demo Accounts Helper Card */}
-        {/* <div className="bg-indigo-50/70 p-4 rounded-2xl border border-indigo-100 text-xs space-y-2.5">
-          <div className="flex items-center justify-between">
-            <span className="font-bold text-indigo-900 flex items-center gap-1.5 uppercase tracking-wider text-[11px]">
-              <Sparkles className="w-3.5 h-3.5 text-indigo-600" />
-              Quick Demo Accounts (Click to Fill)
-            </span>
-          </div>
-          <div className="grid grid-cols-3 gap-2">
-            <button
-              type="button"
-              onClick={() => handleQuickDemoLogin('superadmin@hostelhub.com', 'Admin@12345')}
-              className="py-1.5 px-2 bg-white rounded-lg border border-indigo-200 hover:border-indigo-500 text-indigo-900 font-bold text-[11px] transition-all"
-            >
-              👑 Super Admin
-            </button>
-            <button
-              type="button"
-              onClick={() => handleQuickDemoLogin('admin.skyline@hostelhub.com', 'Hostel@12345')}
-              className="py-1.5 px-2 bg-white rounded-lg border border-indigo-200 hover:border-indigo-500 text-indigo-900 font-bold text-[11px] transition-all"
-            >
-              🏢 Hostel Admin
-            </button>
-            <button
-              type="button"
-              onClick={() => handleQuickDemoLogin('student@hostelhub.com', 'Student@12345')}
-              className="py-1.5 px-2 bg-white rounded-lg border border-indigo-200 hover:border-indigo-500 text-indigo-900 font-bold text-[11px] transition-all"
-            >
-              🎓 Student
-            </button>
-          </div>
-        </div> */}
-
         {/* Main Card */}
         <div className="bg-white p-8 rounded-3xl border border-slate-200 shadow-xl shadow-slate-200/50">
           {errorMsg && (

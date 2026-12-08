@@ -384,6 +384,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                   onChange={(e) => setStudentEmail(e.target.value)}
                   placeholder="Enter email"
                   className="rounded-lg"
+                  
                 />
               </div>
               <div>
