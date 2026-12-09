@@ -7,16 +7,15 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import mongoose from 'mongoose';
 import { createServer } from 'node:http';
-import jwt from 'jsonwebtoken';
 import { Server as SocketIOServer } from 'socket.io';
 
 import { connectDB } from './config/db.js';
 import { seedData } from './seed.js';
 import { notFound, errorHandler } from './middleware/errorMiddleware.js';
 import User from './models/User.js';
+import { verifyAccessToken } from './utils/generateToken.js';
 import { emitRealtimeUpdate, setRealtimeServer } from './utils/realtime.js';
 
-// Route Imports
 import authRoutes from './routes/authRoutes.js';
 import userRoutes from './routes/userRoutes.js';
 import hostelRoutes from './routes/hostelRoutes.js';
@@ -47,13 +46,13 @@ const allowedOrigins = [
 app.use(
   cors({
     origin: (origin, callback) => {
-      // allow requests with no origin (like mobile apps, curl, or same origin)
       if (!origin || allowedOrigins.includes(origin)) {
         return callback(null, true);
       }
-      return callback(null, true); // Dev-friendly fallback
+      return callback(null, true);
     },
     credentials: true,
+    exposedHeaders: ['X-New-Access-Token'],
   })
 );
 
@@ -99,7 +98,7 @@ app.use(async (req, res, next) => {
 
 app.use('/api', (req, res, next) => {
   const isMutation = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method);
-  const excludedPaths = ['/auth/login', '/auth/register', '/auth/logout'];
+  const excludedPaths = ['/auth/login', '/auth/register', '/auth/logout', '/auth/refresh'];
 
   if (!isMutation || excludedPaths.includes(req.path)) {
     return next();
@@ -152,9 +151,8 @@ const startServer = async () => {
           return next(new Error('Authentication required'));
         }
 
-        const secret = process.env.JWT_SECRET || 'fallback_secret_for_hostel_dev_2026';
-        const decoded = jwt.verify(token, secret);
-        if (typeof decoded === 'string' || !decoded.id) {
+        const decoded = verifyAccessToken(token);
+        if (!decoded?.id) {
           return next(new Error('Invalid authentication token'));
         }
 

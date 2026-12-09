@@ -1,7 +1,110 @@
 import User from '../models/User.js';
 import Hostel from '../models/Hostel.js';
-import { generateToken } from '../utils/generateToken.js';
+import {
+  generateAccessToken,
+  generateRefreshToken,
+  verifyAccessToken,
+  verifyRefreshToken,
+  hashRefreshToken,
+  getRefreshTokenExpiryDate,
+  setAuthCookies,
+  clearAuthCookies,
+} from '../utils/generateToken.js';
 import { processUploadedFile } from '../middleware/uploadMiddleware.js';
+
+const MAX_ACTIVE_REFRESH_TOKENS = 5;
+
+const buildUserPayload = async (user) => {
+  let hostel = null;
+  if (user.role === 'hosteladmin') {
+    hostel = await Hostel.findOne({ adminId: user._id });
+  }
+
+  return {
+    _id: user._id,
+    name: user.name,
+    email: user.email,
+    role: user.role,
+    phone: user.phone,
+    avatar: user.avatar,
+    college: user.college,
+    address: user.address,
+    emergencyContact: user.emergencyContact,
+    hostelId: hostel ? hostel._id : user.hostelId,
+    hostel,
+    createdAt: user.createdAt,
+  };
+};
+
+const rotateFromRefreshToken = async (res, incomingRefreshToken) => {
+  if (!incomingRefreshToken || typeof incomingRefreshToken !== 'string') {
+    return { errorStatus: 401, message: 'Refresh token is missing. Please log in again.' };
+  }
+
+  let decoded;
+  try {
+    decoded = verifyRefreshToken(incomingRefreshToken);
+  } catch (err) {
+    clearAuthCookies(res);
+    return { errorStatus: 401, message: 'Invalid or expired refresh token. Please log in again.' };
+  }
+
+  const user = await User.findById(decoded.id).select('+refreshTokens');
+  if (!user) {
+    clearAuthCookies(res);
+    return { errorStatus: 401, message: 'User no longer exists.' };
+  }
+
+  if (!user.isActive) {
+    clearAuthCookies(res);
+    return { errorStatus: 403, message: 'This account has been deactivated.' };
+  }
+
+  const incomingHash = hashRefreshToken(incomingRefreshToken);
+  const now = new Date();
+  const storedToken = (user.refreshTokens || []).find(
+    (entry) => entry.tokenHash === incomingHash && entry.expiresAt > now
+  );
+
+  if (!storedToken) {
+    clearAuthCookies(res);
+    return {
+      errorStatus: 401,
+      message: 'Refresh token has been revoked or expired. Please log in again.',
+    };
+  }
+
+  const { accessToken, refreshToken } = await issueSessionTokens(
+    res,
+    user,
+    incomingHash
+  );
+
+  return { user, accessToken, refreshToken };
+};
+
+const issueSessionTokens = async (res, user, replaceTokenHash = null) => {
+  const accessToken = generateAccessToken(user._id, user.role);
+  const refreshToken = generateRefreshToken(user._id, user.role);
+  const now = new Date();
+
+  const activeTokens = (user.refreshTokens || []).filter(
+    (entry) =>
+      entry.expiresAt > now &&
+      (!replaceTokenHash || entry.tokenHash !== replaceTokenHash)
+  );
+
+  activeTokens.push({
+    tokenHash: hashRefreshToken(refreshToken),
+    expiresAt: getRefreshTokenExpiryDate(),
+  });
+
+  user.refreshTokens = activeTokens.slice(-MAX_ACTIVE_REFRESH_TOKENS);
+  await user.save({ validateBeforeSave: false });
+
+  setAuthCookies(res, accessToken, refreshToken);
+  return { accessToken, refreshToken };
+};
 
 // @desc    Register a new user
 // @route   POST /api/auth/register
@@ -41,12 +144,14 @@ export const register = async (req, res, next) => {
       address: address || '',
     });
 
-    const token = generateToken(res, user._id, user.role);
+    const { accessToken, refreshToken } = await issueSessionTokens(res, user);
 
     res.status(201).json({
       success: true,
       message: 'Account created successfully',
-      token,
+      token: accessToken,
+      accessToken,
+      refreshToken,
       user: {
         _id: user._id,
         name: user.name,
@@ -77,7 +182,7 @@ export const login = async (req, res, next) => {
       });
     }
 
-    const user = await User.findOne({ email }).select('+password');
+    const user = await User.findOne({ email }).select('+password +refreshTokens');
     if (!user) {
       return res.status(401).json({
         success: false,
@@ -100,7 +205,7 @@ export const login = async (req, res, next) => {
       });
     }
 
-    const token = generateToken(res, user._id, user.role);
+    const { accessToken, refreshToken } = await issueSessionTokens(res, user);
 
     // If hostel admin, also find their hostel
     let hostel = null;
@@ -111,7 +216,9 @@ export const login = async (req, res, next) => {
     res.status(200).json({
       success: true,
       message: 'Logged in successfully',
-      token,
+      token: accessToken,
+      accessToken,
+      refreshToken,
       user: {
         _id: user._id,
         name: user.name,
@@ -129,19 +236,133 @@ export const login = async (req, res, next) => {
   }
 };
 
-// @desc    Logout user & clear cookie
+// @desc    Rotate refresh token & issue new access token
+// @route   POST /api/auth/refresh
+// @access  Public (requires valid refresh token)
+export const refreshAccessToken = async (req, res, next) => {
+  try {
+    const incomingRefreshToken =
+      req.cookies?.refreshToken || req.body?.refreshToken;
+
+    const result = await rotateFromRefreshToken(res, incomingRefreshToken);
+    if (result.errorStatus) {
+      return res.status(result.errorStatus).json({
+        success: false,
+        message: result.message,
+      });
+    }
+
+    res.status(200).json({
+      success: true,
+      token: result.accessToken,
+      accessToken: result.accessToken,
+      refreshToken: result.refreshToken,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Restore or verify active session (re-stores removed access token from refresh token)
+// @route   GET /api/auth/session
+// @access  Public
+export const getSession = async (req, res, next) => {
+  try {
+    const bearerToken =
+      req.headers.authorization && req.headers.authorization.startsWith('Bearer ')
+        ? req.headers.authorization.split(' ')[1]
+        : null;
+    const cookieAccessToken = req.cookies?.token || null;
+    const refreshCandidate =
+      req.cookies?.refreshToken ||
+      (typeof req.headers['x-refresh-token'] === 'string'
+        ? req.headers['x-refresh-token']
+        : null);
+
+    // If access-token cookie was deleted while refresh cookie exists, or access token is missing/expired,
+    // rotate from refresh token so both cookies & client storage are updated.
+    if ((!cookieAccessToken && refreshCandidate) || (!bearerToken && !cookieAccessToken && refreshCandidate)) {
+      const refreshed = await rotateFromRefreshToken(res, refreshCandidate);
+      if (!refreshed.errorStatus) {
+        return res.status(200).json({
+          success: true,
+          authenticated: true,
+          token: refreshed.accessToken,
+          accessToken: refreshed.accessToken,
+          refreshToken: refreshed.refreshToken,
+          user: await buildUserPayload(refreshed.user),
+        });
+      }
+    }
+
+    const activeAccessToken = bearerToken || cookieAccessToken;
+    if (activeAccessToken) {
+      try {
+        const decoded = verifyAccessToken(activeAccessToken);
+        const user = await User.findById(decoded.id);
+        if (user && user.isActive) {
+          return res.status(200).json({
+            success: true,
+            authenticated: true,
+            token: activeAccessToken,
+            accessToken: activeAccessToken,
+            user: await buildUserPayload(user),
+          });
+        }
+      } catch (err) {
+        // Fall through to refresh token attempt if access token expired
+      }
+    }
+
+    if (refreshCandidate) {
+      const refreshed = await rotateFromRefreshToken(res, refreshCandidate);
+      if (!refreshed.errorStatus) {
+        return res.status(200).json({
+          success: true,
+          authenticated: true,
+          token: refreshed.accessToken,
+          accessToken: refreshed.accessToken,
+          refreshToken: refreshed.refreshToken,
+          user: await buildUserPayload(refreshed.user),
+        });
+      }
+    }
+
+    return res.status(200).json({
+      success: true,
+      authenticated: false,
+      user: null,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Logout user & revoke refresh token
 // @route   POST /api/auth/logout
 // @access  Public
-export const logout = (req, res) => {
-  res.cookie('token', '', {
-    httpOnly: true,
-    expires: new Date(0),
-  });
+export const logout = async (req, res, next) => {
+  try {
+    const incomingRefreshToken =
+      req.cookies?.refreshToken || req.body?.refreshToken;
 
-  res.status(200).json({
-    success: true,
-    message: 'Logged out successfully',
-  });
+    if (incomingRefreshToken && typeof incomingRefreshToken === 'string') {
+      const tokenHash = hashRefreshToken(incomingRefreshToken);
+      await User.updateOne(
+        { 'refreshTokens.tokenHash': tokenHash },
+        { $pull: { refreshTokens: { tokenHash } } }
+      );
+    }
+
+    clearAuthCookies(res);
+
+    res.status(200).json({
+      success: true,
+      message: 'Logged out successfully',
+    });
+  } catch (error) {
+    next(error);
+  }
 };
 
 // @desc    Get current user profile
@@ -194,8 +415,8 @@ export const updateProfile = async (req, res, next) => {
     if (college !== undefined) user.college = college;
     if (address !== undefined) user.address = address;
     if (emergencyContact) {
-      user.emergencyContact = typeof emergencyContact === 'string' 
-        ? JSON.parse(emergencyContact) 
+      user.emergencyContact = typeof emergencyContact === 'string'
+        ? JSON.parse(emergencyContact)
         : emergencyContact;
     }
 
@@ -216,7 +437,7 @@ export const updateProfile = async (req, res, next) => {
   }
 };
 
-// @desc    Change password
+// @desc    Change password & rotate session tokens
 // @route   PUT /api/auth/change-password
 // @access  Private
 export const changePassword = async (req, res, next) => {
@@ -230,7 +451,7 @@ export const changePassword = async (req, res, next) => {
       });
     }
 
-    const user = await User.findById(req.user._id).select('+password');
+    const user = await User.findById(req.user._id).select('+password +refreshTokens');
     const isMatch = await user.comparePassword(currentPassword);
     if (!isMatch) {
       return res.status(400).json({
@@ -240,11 +461,15 @@ export const changePassword = async (req, res, next) => {
     }
 
     user.password = newPassword;
-    await user.save();
+    user.refreshTokens = [];
+    const { accessToken, refreshToken } = await issueSessionTokens(res, user);
 
     res.status(200).json({
       success: true,
       message: 'Password changed successfully',
+      token: accessToken,
+      accessToken,
+      refreshToken,
     });
   } catch (error) {
     next(error);

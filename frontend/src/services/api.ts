@@ -1,15 +1,68 @@
-import axios from 'axios';
+import axios, { AxiosRequestConfig } from 'axios';
+
+const API_BASE_URL =
+  import.meta.env.VITE_API_URL ||
+  (import.meta.env.PROD
+    ? 'https://booking-murex-three.vercel.app/api'
+    : '/api');
 
 const api = axios.create({
-  baseURL:
-    import.meta.env.VITE_API_URL ||
-    (import.meta.env.PROD
-      ? 'https://booking-murex-three.vercel.app/api'
-      : '/api'),
+  baseURL: API_BASE_URL,
   withCredentials: true,
 });
 
-// Request Interceptor: Attach token if stored
+export const storeAuthTokens = (accessToken?: string, refreshToken?: string) => {
+  if (accessToken) {
+    localStorage.setItem('token', accessToken);
+  }
+  if (refreshToken) {
+    localStorage.setItem('refreshToken', refreshToken);
+  }
+};
+
+export const clearAuthStorage = () => {
+  localStorage.removeItem('token');
+  localStorage.removeItem('refreshToken');
+  localStorage.removeItem('user');
+};
+
+let refreshPromise: Promise<string> | null = null;
+
+const requestTokenRefresh = async (): Promise<string> => {
+  if (!refreshPromise) {
+    const storedRefreshToken = localStorage.getItem('refreshToken');
+    refreshPromise = axios
+      .post(
+        `${API_BASE_URL}/auth/refresh`,
+        storedRefreshToken ? { refreshToken: storedRefreshToken } : {},
+        { withCredentials: true }
+      )
+      .then((res) => {
+        const newAccessToken = res.data.accessToken || res.data.token;
+        const newRefreshToken = res.data.refreshToken;
+        if (!newAccessToken) {
+          throw new Error('Missing access token in refresh response');
+        }
+        storeAuthTokens(newAccessToken, newRefreshToken);
+        window.dispatchEvent(
+          new CustomEvent('auth:token-refreshed', { detail: { token: newAccessToken } })
+        );
+        return newAccessToken;
+      })
+      .catch((err) => {
+        clearAuthStorage();
+        window.dispatchEvent(new CustomEvent('auth:session-expired'));
+        throw err;
+      })
+      .finally(() => {
+        refreshPromise = null;
+      });
+  }
+
+  return refreshPromise;
+};
+
+// Request Interceptor: Attach access token if stored
 api.interceptors.request.use(
   (config) => {
     const token = localStorage.getItem('token');
@@ -21,18 +74,42 @@ api.interceptors.request.use(
   (error) => Promise.reject(error)
 );
 
-// Response Interceptor: Centralized error handling
+// Response Interceptor: Transparently refresh/re-store expired or removed access tokens
 api.interceptors.response.use(
-  (response) => response,
-  (error) => {
-    if (error.response && error.response.status === 401) {
-      // Don't auto-redirect on login or health check
-      const url = error.config?.url || '';
-      if (!url.includes('/auth/login') && !url.includes('/auth/register') && !url.includes('/auth/me')) {
-        localStorage.removeItem('token');
-        localStorage.removeItem('user');
+  (response) => {
+    const updatedAccessToken = response.headers?.['x-new-access-token'];
+    if (updatedAccessToken) {
+      storeAuthTokens(updatedAccessToken);
+      window.dispatchEvent(
+        new CustomEvent('auth:token-refreshed', { detail: { token: updatedAccessToken } })
+      );
+    }
+    return response;
+  },
+  async (error) => {
+    const originalRequest = error.config as (AxiosRequestConfig & { _retry?: boolean }) | undefined;
+    const status = error.response?.status;
+    const url = originalRequest?.url || '';
+
+    const isAuthMutation =
+      url.includes('/auth/login') ||
+      url.includes('/auth/register') ||
+      url.includes('/auth/refresh') ||
+      url.includes('/auth/logout');
+
+    if (status === 401 && originalRequest && !originalRequest._retry && !isAuthMutation) {
+      originalRequest._retry = true;
+
+      try {
+        const newAccessToken = await requestTokenRefresh();
+        originalRequest.headers = originalRequest.headers || {};
+        originalRequest.headers.Authorization = `Bearer ${newAccessToken}`;
+        return api(originalRequest);
+      } catch (refreshError) {
+        return Promise.reject(refreshError);
       }
     }
+
     return Promise.reject(error);
   }
 );
@@ -43,10 +120,30 @@ export default api;
 export const authApi = {
   login: (data: any) => api.post('/auth/login', data),
   register: (data: any) => api.post('/auth/register', data),
-  logout: () => api.post('/auth/logout'),
+  refresh: (refreshToken?: string) =>
+    api.post('/auth/refresh', refreshToken ? { refreshToken } : {}),
+  getSession: () => {
+    const storedRefreshToken = localStorage.getItem('refreshToken');
+    return api.get('/auth/session', {
+      headers: storedRefreshToken ? { 'X-Refresh-Token': storedRefreshToken } : undefined,
+    });
+  },
+  logout: (refreshToken?: string) =>
+    api.post('/auth/logout', refreshToken ? { refreshToken } : {}),
   getMe: () => api.get('/auth/me'),
   updateProfile: (formData: FormData) => api.put('/auth/profile', formData),
-  changePassword: (data: any) => api.put('/auth/change-password', data),
+  changePassword: async (data: any) => {
+    const res = await api.put('/auth/change-password', data);
+    const newAccessToken = res.data?.accessToken || res.data?.token;
+    const newRefreshToken = res.data?.refreshToken;
+    if (newAccessToken) {
+      storeAuthTokens(newAccessToken, newRefreshToken);
+      window.dispatchEvent(
+        new CustomEvent('auth:token-refreshed', { detail: { token: newAccessToken } })
+      );
+    }
+    return res;
+  },
 };
 
 // Hostel Services

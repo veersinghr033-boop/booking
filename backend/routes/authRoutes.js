@@ -2,6 +2,8 @@ import express from 'express';
 import {
   register,
   login,
+  refreshAccessToken,
+  getSession,
   logout,
   getMe,
   updateProfile,
@@ -14,6 +16,8 @@ const router = express.Router();
 
 router.post('/register', register);
 router.post('/login', login);
+router.post('/refresh', refreshAccessToken);
+router.get('/session', getSession);
 router.post('/logout', logout);
 router.get('/me', protect, getMe);
 router.put('/profile', protect, ensureHostelAdminCanWrite, upload.single('avatar'), updateProfile);

@@ -1,18 +1,18 @@
-import jwt from 'jsonwebtoken';
 import User from '../models/User.js';
 import Hostel from '../models/Hostel.js';
+import {
+  generateAccessToken,
+  setAccessCookie,
+  verifyAccessToken,
+} from '../utils/generateToken.js';
 
 export const protect = async (req, res, next) => {
-  let token = null;
-
-  // Check Bearer token in headers first
-  if (req.headers.authorization && req.headers.authorization.startsWith('Bearer ')) {
-    token = req.headers.authorization.split(' ')[1];
-  } 
-  // Then check cookies
-  else if (req.cookies && req.cookies.token) {
-    token = req.cookies.token;
-  }
+  const bearerToken =
+    req.headers.authorization && req.headers.authorization.startsWith('Bearer ')
+      ? req.headers.authorization.split(' ')[1]
+      : null;
+  const cookieToken = req.cookies?.token || null;
+  const token = bearerToken || cookieToken;
 
   if (!token) {
     return res.status(401).json({
@@ -22,8 +22,7 @@ export const protect = async (req, res, next) => {
   }
 
   try {
-    const secret = process.env.JWT_SECRET || 'fallback_secret_for_hostel_dev_2026';
-    const decoded = jwt.verify(token, secret);
+    const decoded = verifyAccessToken(token);
 
     const user = await User.findById(decoded.id).select('-password');
     if (!user) {
@@ -38,6 +37,14 @@ export const protect = async (req, res, next) => {
         success: false,
         message: 'Your account has been deactivated. Please contact support.',
       });
+    }
+
+    // If the access-token cookie was removed/expired while a refresh cookie is still present,
+    // re-store and update the access-token cookie immediately.
+    if (!cookieToken && req.cookies?.refreshToken) {
+      const updatedAccessToken = generateAccessToken(user._id, user.role);
+      setAccessCookie(res, updatedAccessToken);
+      res.setHeader('X-New-Access-Token', updatedAccessToken);
     }
 
     req.user = user;

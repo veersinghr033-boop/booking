@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { User } from '../types';
-import { authApi } from '../services/api';
+import { authApi, clearAuthStorage, storeAuthTokens } from '../services/api';
 import { connectRealtime, disconnectRealtime } from '../services/realtime';
 
 interface AuthContextType {
@@ -53,26 +53,57 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
   }, [token]);
 
-  // Initialize and verify user on mount
+  // Sync token changes from background refresh / session expiry
+  useEffect(() => {
+    const onTokenRefreshed = (event: Event) => {
+      const nextToken = (event as CustomEvent<{ token?: string }>).detail?.token;
+      if (nextToken) {
+        setToken(nextToken);
+      }
+    };
+
+    const onSessionExpired = () => {
+      clearAuthStorage();
+      setUser(null);
+      setToken(null);
+    };
+
+    window.addEventListener('auth:token-refreshed', onTokenRefreshed);
+    window.addEventListener('auth:session-expired', onSessionExpired);
+
+    return () => {
+      window.removeEventListener('auth:token-refreshed', onTokenRefreshed);
+      window.removeEventListener('auth:session-expired', onSessionExpired);
+    };
+  }, []);
+
+  // Initialize and verify/restore user session on mount (even if access token was removed)
   useEffect(() => {
     const initAuth = async () => {
-      const storedToken = localStorage.getItem('token');
-      if (storedToken) {
-        try {
-          const res = await authApi.getMe();
-          if (res.data.success) {
-            setUser(res.data.user);
-            localStorage.setItem('user', JSON.stringify(res.data.user));
+      try {
+        const res = await authApi.getSession();
+        if (res.data?.authenticated && res.data.user) {
+          const nextAccessToken = res.data.accessToken || res.data.token;
+          const nextRefreshToken = res.data.refreshToken;
+          storeAuthTokens(nextAccessToken, nextRefreshToken);
+          localStorage.setItem('user', JSON.stringify(res.data.user));
+          setUser(res.data.user);
+          if (nextAccessToken) {
+            setToken(nextAccessToken);
           }
-        } catch (error) {
-          console.warn('Session expired or invalid token');
-          localStorage.removeItem('token');
-          localStorage.removeItem('user');
+        } else {
+          clearAuthStorage();
           setUser(null);
           setToken(null);
         }
+      } catch (error) {
+        console.warn('Session expired or invalid token');
+        clearAuthStorage();
+        setUser(null);
+        setToken(null);
+      } finally {
+        setLoading(false);
       }
-      setLoading(false);
     };
 
     initAuth();
@@ -80,32 +111,44 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const login = async (credentials: { email: string; password: string }) => {
     const res = await authApi.login(credentials);
-    const { token: receivedToken, user: receivedUser } = res.data;
-    localStorage.setItem('token', receivedToken);
+    const {
+      accessToken,
+      token: receivedToken,
+      refreshToken,
+      user: receivedUser,
+    } = res.data;
+    const nextAccessToken = accessToken || receivedToken;
+    storeAuthTokens(nextAccessToken, refreshToken);
     localStorage.setItem('user', JSON.stringify(receivedUser));
-    setToken(receivedToken);
+    setToken(nextAccessToken);
     setUser(receivedUser);
     return receivedUser;
   };
 
   const register = async (data: any) => {
     const res = await authApi.register(data);
-    const { token: receivedToken, user: receivedUser } = res.data;
-    localStorage.setItem('token', receivedToken);
+    const {
+      accessToken,
+      token: receivedToken,
+      refreshToken,
+      user: receivedUser,
+    } = res.data;
+    const nextAccessToken = accessToken || receivedToken;
+    storeAuthTokens(nextAccessToken, refreshToken);
     localStorage.setItem('user', JSON.stringify(receivedUser));
-    setToken(receivedToken);
+    setToken(nextAccessToken);
     setUser(receivedUser);
     return receivedUser;
   };
 
   const logout = async () => {
     try {
-      await authApi.logout();
+      const storedRefreshToken = localStorage.getItem('refreshToken') || undefined;
+      await authApi.logout(storedRefreshToken);
     } catch (e) {
       // Ignore network errors on logout
     } finally {
-      localStorage.removeItem('token');
-      localStorage.removeItem('user');
+      clearAuthStorage();
       setUser(null);
       setToken(null);
     }
