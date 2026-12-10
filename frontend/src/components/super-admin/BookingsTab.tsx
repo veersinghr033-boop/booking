@@ -45,8 +45,12 @@ export const BookingsTab: React.FC<BookingsTabProps> = ({
           { value: 'Approved', label: 'Awaiting Payment' },
           { value: 'Confirmed', label: 'Confirmed' },
           { value: 'CheckedIn', label: 'Checked In' },
+          { value: 'InProgress', label: 'In Progress' },
+          { value: 'CheckedOut', label: 'Checked Out' },
           { value: 'Completed', label: 'Completed' },
           { value: 'Cancelled', label: 'Cancelled' },
+          { value: 'NoShow', label: 'No Show' },
+          { value: 'Expired', label: 'Expired' },
           { value: 'Rejected', label: 'Rejected' },
         ]}
       />
@@ -57,16 +61,17 @@ export const BookingsTab: React.FC<BookingsTabProps> = ({
     ) : (
       <>
         <div className="overflow-x-auto rounded-xl border border-slate-200">
-          <table className="responsive-data-table w-full min-w-[1100px] table-fixed text-left text-sm">
+          <table className="responsive-data-table w-full min-w-[1200px] table-fixed text-left text-sm">
             <thead className="bg-slate-50">
               <tr className="border-b border-slate-200 text-slate-500 text-[11px] font-bold uppercase tracking-wider">
-                <th className="w-[14%] py-3 px-3">Booking ID</th>
-                <th className="w-[19%] py-3 px-3">Hostel</th>
-                <th className="w-[17%] py-3 px-3">Student</th>
-                <th className="w-[17%] py-3 px-3">Stay Dates</th>
-                <th className="w-[11%] py-3 px-3">Amount</th>
-                <th className="w-[12%] py-3 px-3">Status</th>
-                <th className="w-[10%] py-3 px-3">Payment</th>
+                <th className="w-[12%] py-3 px-3">Booking ID</th>
+                <th className="w-[16%] py-3 px-3">Hostel</th>
+                <th className="w-[16%] py-3 px-3">Student</th>
+                <th className="w-[16%] py-3 px-3">Stay Dates</th>
+                <th className="w-[10%] py-3 px-3">Amount</th>
+                <th className="w-[11%] py-3 px-3">Status</th>
+                <th className="w-[9%] py-3 px-3">Payment</th>
+                <th className="w-[10%] py-3 px-3">Refund</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -114,6 +119,20 @@ export const BookingsTab: React.FC<BookingsTabProps> = ({
                       >
                         {booking.paymentStatus.toUpperCase()}
                       </Tag>
+                    </td>
+                    <td data-label="Refund" className="py-3.5 px-3">
+                      {booking.refundStatus === 'NotRequired' ? (
+                        <span className="text-xs text-slate-400">—</span>
+                      ) : (
+                        <Tag
+                          color={booking.refundStatus === 'Failed' ? 'error' : 'purple'}
+                          className="font-bold m-0"
+                        >
+                          {booking.refundStatus.toUpperCase()}
+                          {booking.refundAmount !== undefined &&
+                            ` · ₹${booking.refundAmount.toLocaleString()}`}
+                        </Tag>
+                      )}
                     </td>
                   </tr>
                 ))}

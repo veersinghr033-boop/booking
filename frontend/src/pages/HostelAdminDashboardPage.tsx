@@ -671,6 +671,8 @@ export const HostelAdminDashboardPage: React.FC = () => {
       <BookingDetailsDrawer
         booking={selectedBookingDetail}
         onClose={() => setSelectedBookingDetail(null)}
+        onRefresh={() => fetchHostelAdminData(true)}
+        readOnly={isReadOnly}
       />
 
       <RoomFormModal

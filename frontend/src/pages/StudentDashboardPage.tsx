@@ -123,6 +123,7 @@ export const StudentDashboardPage: React.FC = () => {
                     setReviewModalOpen(true);
                   }}
                   onCancel={handleCancelBooking}
+                  onRefresh={() => fetchDashboardData()}
                 />
               ),
             },

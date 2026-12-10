@@ -9,6 +9,7 @@ interface StudentBookingsTabProps {
   onOpenReceipt: (bookingId: string) => void;
   onReview: (hostel: { id: string; name: string }) => void;
   onCancel: (bookingId: string) => void;
+  onRefresh: () => void;
 }
 
 export const StudentBookingsTab: React.FC<StudentBookingsTabProps> = ({
@@ -17,6 +18,7 @@ export const StudentBookingsTab: React.FC<StudentBookingsTabProps> = ({
   onOpenReceipt,
   onReview,
   onCancel,
+  onRefresh,
 }) => (
   <div className="space-y-4 pt-2">
     {bookings.length === 0 ? (
@@ -39,6 +41,7 @@ export const StudentBookingsTab: React.FC<StudentBookingsTabProps> = ({
           onOpenReceipt={onOpenReceipt}
           onReview={onReview}
           onCancel={onCancel}
+          onRefresh={onRefresh}
         />
       ))
     )}

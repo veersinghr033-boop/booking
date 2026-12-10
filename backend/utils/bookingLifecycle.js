@@ -7,8 +7,7 @@ export const ACTIVE_BOOKING_STATUSES = [
 ];
 
 const adminStatusTransitions = {
-  Pending: ['Approved', 'Rejected', 'Cancelled', 'Expired'],
-  Approved: ['Rejected', 'Cancelled', 'Expired'],
+  Pending: ['Approved', 'Rejected', 'Cancelled', 'Expired'],  Approved: ['Rejected', 'Cancelled', 'Expired'],
   Confirmed: ['CheckedIn', 'Cancelled', 'NoShow'],
   CheckedIn: ['InProgress', 'CheckedOut', 'Completed', 'NoShow', 'Expired'],
   InProgress: ['CheckedOut', 'Completed'],
