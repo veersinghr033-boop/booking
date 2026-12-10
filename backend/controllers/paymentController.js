@@ -5,7 +5,7 @@ import Hostel from '../models/Hostel.js';
 import Notification from '../models/Notification.js';
 import { getRazorpayInstance } from '../config/razorpay.js';
 import { generateTransactionId, generateReceiptNumber } from '../utils/bookingIdGenerator.js';
-import { appendStatusHistory } from '../utils/bookingLifecycle.js';
+import { sendBookingEmail } from '../utils/emailService.js';
 
 // @desc    Create Razorpay Order for a booking
 // @route   POST /api/payments/create-order
@@ -27,13 +27,44 @@ export const createRazorpayOrder = async (req, res, next) => {
       return res.status(400).json({ success: false, message: 'This booking has already been paid for' });
     }
 
-    if (
-      booking.paymentDeadline &&
-      new Date() > new Date(booking.paymentDeadline)
-    ) {
-      booking.status = 'Expired';
-      appendStatusHistory(booking, 'Expired', 'system', 'Payment deadline exceeded');
-      await booking.save();
+    if (booking.paymentDeadline && new Date() > new Date(booking.paymentDeadline)) {
+      if (booking.status !== 'Expired') {
+        const now = new Date();
+        const updateResult = await Booking.updateOne(
+          {
+            _id: booking._id,
+            status: { $in: ['Pending', 'Approved', 'Confirmed'] },
+            paymentStatus: { $ne: 'Paid' },
+            paymentDeadline: { $ne: null, $lte: now },
+          },
+          {
+            $set: { status: 'Expired' },
+            $push: {
+              statusHistory: {
+                previousStatus: booking.status,
+                newStatus: 'Expired',
+                changedBy: 'system',
+                reason: 'Payment deadline exceeded',
+                timestamp: now,
+              },
+            },
+          }
+        );
+        if (updateResult.matchedCount > 0) {
+          await Notification.create({
+            recipientId: booking.studentId,
+            title: `Booking #${booking.bookingId} Expired`,
+            message: 'Your booking expired because payment was not completed before the deadline.',
+            type: 'booking',
+            link: '/student/bookings',
+          });
+          await sendBookingEmail({
+            to: booking.studentDetails?.email,
+            event: 'booking-expired',
+            booking,
+          });
+        }
+      }
       return res.status(400).json({
         success: false,
         message: 'Payment deadline has expired',
@@ -223,6 +254,12 @@ export const verifyRazorpayPayment = async (req, res, next) => {
       message: `Received ₹${booking.totalAmount} for Booking #${booking.bookingId} (${booking.studentDetails.name}).`,
       type: 'payment',
       link: `/hostel-admin/bookings`,
+    });
+
+    await sendBookingEmail({
+      to: booking.studentDetails?.email,
+      event: 'payment-confirmed',
+      booking,
     });
 
     res.status(200).json({

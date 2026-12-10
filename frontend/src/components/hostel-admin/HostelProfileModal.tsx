@@ -1,7 +1,8 @@
 import React, { useEffect } from 'react';
 import { Button, Form, Input, Modal, Select, Switch } from 'antd';
 import { Upload } from 'lucide-react';
-import { Hostel } from '../../types';
+import { Hostel, HostelFormValues } from '../../types';
+import { HostelLocationPicker } from '../HostelLocationPicker';
 
 interface HostelProfileModalProps {
   open: boolean;
@@ -10,7 +11,7 @@ interface HostelProfileModalProps {
   uploadingImages: boolean;
   onCancel: () => void;
   onUploadMainPhoto: () => void;
-  onSubmit: (values: any) => void;
+  onSubmit: (values: HostelFormValues) => void;
 }
 
 export const HostelProfileModal: React.FC<HostelProfileModalProps> = ({
@@ -34,6 +35,10 @@ export const HostelProfileModal: React.FC<HostelProfileModalProps> = ({
       city: hostel.city,
       state: hostel.state,
       pincode: hostel.pincode,
+      coordinates: {
+        latitude: hostel.latitude ?? null,
+        longitude: hostel.longitude ?? null,
+      },
       genderType: hostel.genderType,
       contactPhone: hostel.contactPhone,
       contactEmail: hostel.contactEmail,
@@ -83,6 +88,10 @@ export const HostelProfileModal: React.FC<HostelProfileModalProps> = ({
 
         <Form.Item name="address" label="Full Address">
           <Input />
+        </Form.Item>
+
+        <Form.Item name="coordinates" label="Map Location">
+          <HostelLocationPicker />
         </Form.Item>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">

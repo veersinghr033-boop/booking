@@ -22,6 +22,14 @@ const userSchema = new mongoose.Schema(
       minlength: [6, 'Password must be at least 6 characters long'],
       select: false,
     },
+    passwordResetTokenHash: {
+      type: String,
+      select: false,
+    },
+    passwordResetExpires: {
+      type: Date,
+      select: false,
+    },
     role: {
       type: String,
       enum: ['superadmin', 'hosteladmin', 'student'],
@@ -40,6 +48,10 @@ const userSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Hostel',
       default: null,
+    },
+    wishlist: {
+      type: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Hostel' }],
+      default: [],
     },
     isApproved: {
       type: Boolean,

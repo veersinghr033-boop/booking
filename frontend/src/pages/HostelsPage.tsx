@@ -3,10 +3,12 @@ import { useSearchParams } from 'react-router-dom';
 import { hostelApi } from '../services/api';
 import { Hostel } from '../types';
 import { HostelCard } from '../components/HostelCard';
-import { Search, Filter, RotateCcw, Building2, SlidersHorizontal, MapPin } from 'lucide-react';
+import { Search, Filter, RotateCcw, Building2, SlidersHorizontal, MapPin, Map as MapIcon, List } from 'lucide-react';
 import { Input, Select, Slider, Checkbox, Button, Spin, Empty, Pagination } from 'antd';
 import { useLiveRefresh } from '../hooks/useLiveRefresh';
 import { useHostelCities } from '../hooks/useHostelCities';
+import { useWishlist } from '../hooks/useWishlist';
+import { HostelMap } from '../components/HostelMap';
 
 const MIN_MONTHLY_PRICE = 3000;
 const MAX_MONTHLY_PRICE = 25000;
@@ -14,9 +16,11 @@ const MAX_MONTHLY_PRICE = 25000;
 export const HostelsPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const cityOptions = useHostelCities();
+  const { savedIds, busyIds, toggleWishlist } = useWishlist();
 
   const [hostels, setHostels] = useState<Hostel[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
+  const [viewMode, setViewMode] = useState<'list' | 'map'>('list');
   const [total, setTotal] = useState<number>(0);
   const [page, setPage] = useState<number>(1);
   const limit = 9;
@@ -260,20 +264,42 @@ export const HostelsPage: React.FC = () => {
               <span className="font-bold text-slate-800">{total}</span> hostels
             </div>
 
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-semibold text-slate-500">Sort By:</span>
-              <Select
-                value={sortBy}
-                onChange={setSortBy}
-                size="small"
-                className="w-44 font-medium"
-                options={[
-                  { value: 'createdAt', label: 'Latest Added' },
-                  { value: 'priceAsc', label: 'Price: Low to High' },
-                  { value: 'priceDesc', label: 'Price: High to Low' },
-                  { value: 'rating', label: 'Highest Rated' },
-                ]}
-              />
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="flex items-center gap-1">
+                <Button
+                  size="small"
+                  type={viewMode === 'list' ? 'primary' : 'default'}
+                  icon={<List className="h-3.5 w-3.5" />}
+                  onClick={() => setViewMode('list')}
+                  className={viewMode === 'list' ? 'rounded-lg bg-indigo-600' : 'rounded-lg'}
+                >
+                  List
+                </Button>
+                <Button
+                  size="small"
+                  type={viewMode === 'map' ? 'primary' : 'default'}
+                  icon={<MapIcon className="h-3.5 w-3.5" />}
+                  onClick={() => setViewMode('map')}
+                  className={viewMode === 'map' ? 'rounded-lg bg-indigo-600' : 'rounded-lg'}
+                >
+                  Map
+                </Button>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-semibold text-slate-500">Sort By:</span>
+                <Select
+                  value={sortBy}
+                  onChange={setSortBy}
+                  size="small"
+                  className="w-44 font-medium"
+                  options={[
+                    { value: 'createdAt', label: 'Latest Added' },
+                    { value: 'priceAsc', label: 'Price: Low to High' },
+                    { value: 'priceDesc', label: 'Price: High to Low' },
+                    { value: 'rating', label: 'Highest Rated' },
+                  ]}
+                />
+              </div>
             </div>
           </div>
 
@@ -298,11 +324,21 @@ export const HostelsPage: React.FC = () => {
             </div>
           ) : (
             <>
-              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
-                {hostels.map((hostel) => (
-                  <HostelCard key={hostel._id} hostel={hostel} />
-                ))}
-              </div>
+              {viewMode === 'map' ? (
+                <HostelMap hostels={hostels} className="h-[480px]" />
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
+                  {hostels.map((hostel) => (
+                    <HostelCard
+                      key={hostel._id}
+                      hostel={hostel}
+                      isSaved={savedIds.has(hostel._id)}
+                      isPending={busyIds.has(hostel._id)}
+                      onToggleWishlist={toggleWishlist}
+                    />
+                  ))}
+                </div>
+              )}
 
               {/* Pagination */}
               {total > limit && (

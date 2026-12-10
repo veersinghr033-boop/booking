@@ -1,12 +1,14 @@
 import React from 'react';
 import { Alert, Button, Form, Input, Select } from 'antd';
 import { Building2 } from 'lucide-react';
+import { HostelFormValues } from '../../types';
+import { HostelLocationPicker } from '../HostelLocationPicker';
 
 interface HostelRegistrationFormProps {
   phone?: string;
   email?: string;
   submitting: boolean;
-  onSubmit: (values: any) => void;
+  onSubmit: (values: HostelFormValues) => void;
 }
 
 export const HostelRegistrationForm: React.FC<HostelRegistrationFormProps> = ({
@@ -39,7 +41,7 @@ export const HostelRegistrationForm: React.FC<HostelRegistrationFormProps> = ({
           form={form}
           layout="vertical"
           onFinish={onSubmit}
-          initialValues={{ genderType: 'coed' }}
+          initialValues={{ genderType: 'coed', coordinates: null }}
         >
           <Form.Item
             label="Hostel Name"
@@ -85,6 +87,9 @@ export const HostelRegistrationForm: React.FC<HostelRegistrationFormProps> = ({
               <Input />
             </Form.Item>
           </div>
+          <Form.Item name="coordinates" label="Map Location">
+            <HostelLocationPicker />
+          </Form.Item>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Form.Item label="Hostel Type" name="genderType">
               <Select

@@ -20,14 +20,18 @@ import {
   Sparkles,
   MessageSquare,
   ArrowLeft,
+  Heart,
 } from 'lucide-react';
 import { Button, Spin, Tag, Rate, Avatar, message } from 'antd';
 import { useLiveRefresh } from '../hooks/useLiveRefresh';
+import { useWishlist } from '../hooks/useWishlist';
+import { HostelMap } from '../components/HostelMap';
 
 export const HostelDetailsPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { user, isAuthenticated } = useAuth();
+  const { savedIds, busyIds, toggleWishlist } = useWishlist();
 
   const [hostel, setHostel] = useState<Hostel | null>(null);
   const [rooms, setRooms] = useState<Room[]>([]);
@@ -180,6 +184,11 @@ export const HostelDetailsPage: React.FC = () => {
             <MapPin className="w-4 h-4 text-indigo-600 shrink-0" />
             <span>{hostel.address}, {hostel.city}, {hostel.state} - {hostel.pincode}</span>
           </div>
+          {typeof hostel.latitude === 'number' && typeof hostel.longitude === 'number' && (
+            <div className="mt-4 max-w-2xl">
+              <HostelMap hostels={[hostel]} className="h-56" />
+            </div>
+          )}
         </div>
 
         {/* Rating summary & Review button */}
@@ -191,6 +200,23 @@ export const HostelDetailsPage: React.FC = () => {
             </div>
             <span className="text-xs text-slate-500">{hostel.numReviews} Verified Reviews</span>
           </div>
+          <Button
+            type="default"
+            aria-label={savedIds.has(hostel._id) ? 'Remove from saved hostels' : 'Save hostel'}
+            aria-pressed={savedIds.has(hostel._id)}
+            disabled={busyIds.has(hostel._id)}
+            icon={
+              <Heart
+                className={`h-4 w-4 ${
+                  savedIds.has(hostel._id) ? 'fill-rose-500 text-rose-500' : ''
+                }`}
+              />
+            }
+            onClick={() => toggleWishlist(hostel)}
+            className="rounded-xl text-xs font-bold text-indigo-600 border-indigo-200 hover:border-indigo-500"
+          >
+            {savedIds.has(hostel._id) ? 'Saved' : 'Save'}
+          </Button>
           {isAuthenticated && user?.role === 'student' && (
             <Button
               type="default"

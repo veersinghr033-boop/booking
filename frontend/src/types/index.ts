@@ -27,6 +27,8 @@ export interface Hostel {
   city: string;
   state: string;
   pincode: string;
+  latitude?: number | null;
+  longitude?: number | null;
   genderType: GenderType;
   amenities: string[];
   rules: string[];
@@ -42,6 +44,34 @@ export interface Hostel {
   establishedYear?: number;
   mealIncluded?: boolean;
   createdAt?: string;
+}
+
+export interface WishlistItem {
+  hostelId: string;
+  hostel: Hostel | null;
+  available: boolean;
+}
+
+export interface HostelCoordinates {
+  latitude: number | null;
+  longitude: number | null;
+}
+
+export interface HostelFormValues {
+  name?: string;
+  description?: string;
+  address?: string;
+  city?: string;
+  state?: string;
+  pincode?: string;
+  genderType?: GenderType;
+  contactPhone?: string;
+  contactEmail?: string;
+  mealIncluded?: boolean;
+  establishedYear?: number;
+  amenities?: string[];
+  rules?: string | string[];
+  coordinates?: HostelCoordinates | null;
 }
 
 export type RoomType = 'Single' | 'Double' | 'Triple' | 'Dormitory';

@@ -1,3 +1,4 @@
+import bcrypt from 'bcryptjs';
 import User from '../models/User.js';
 import Hostel from '../models/Hostel.js';
 import {
@@ -10,9 +11,13 @@ import {
   setAuthCookies,
   clearAuthCookies,
 } from '../utils/generateToken.js';
+import { createPasswordResetToken, hashPasswordResetToken } from '../utils/passwordResetToken.js';
+import { sendPasswordResetEmail } from '../utils/emailService.js';
 import { processUploadedFile } from '../middleware/uploadMiddleware.js';
 
 const MAX_ACTIVE_REFRESH_TOKENS = 5;
+const FORGOT_PASSWORD_MESSAGE =
+  'If an account exists for that email, password reset instructions have been sent.';
 
 const buildUserPayload = async (user) => {
   let hostel = null;
@@ -233,6 +238,96 @@ export const login = async (req, res, next) => {
     });
   } catch (error) {
     next(error);
+  }
+};
+
+// @desc    Request password reset instructions
+// @route   POST /api/auth/forgot-password
+// @access  Public
+export const forgotPassword = async (req, res, next) => {
+  try {
+    const email = typeof req.body?.email === 'string'
+      ? req.body.email.trim().toLowerCase()
+      : '';
+    if (email) {
+      const user = await User.findOne({ email });
+      if (user) {
+        const { token, tokenHash, expiresAt } = createPasswordResetToken();
+        const updateResult = await User.updateOne(
+          { _id: user._id },
+          {
+            $set: {
+              passwordResetTokenHash: tokenHash,
+              passwordResetExpires: expiresAt,
+            },
+          }
+        );
+        if (updateResult.matchedCount > 0) {
+          const clientUrl = (process.env.CLIENT_URL || 'http://localhost:5173').replace(/\/+$/, '');
+          const resetUrl = `${clientUrl}/reset-password?token=${encodeURIComponent(token)}`;
+          await sendPasswordResetEmail({ to: user.email, resetUrl });
+        }
+      }
+    }
+
+    return res.status(200).json({ success: true, message: FORGOT_PASSWORD_MESSAGE });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+// @desc    Reset password using one-time reset token
+// @route   POST /api/auth/reset-password
+// @access  Public
+export const resetPassword = async (req, res, next) => {
+  try {
+    const { token, password } = req.body || {};
+    if (typeof token !== 'string' || !token || typeof password !== 'string' || !password) {
+      return res.status(400).json({
+        success: false,
+        message: 'A reset token and new password are required',
+      });
+    }
+    if (password.length < 6) {
+      return res.status(400).json({
+        success: false,
+        message: 'Password must be at least 6 characters long',
+      });
+    }
+
+    const passwordHash = await bcrypt.hash(password, 10);
+    const updateResult = await User.updateOne(
+      {
+        passwordResetTokenHash: hashPasswordResetToken(token),
+        passwordResetExpires: { $gt: new Date() },
+      },
+      {
+        $set: {
+          password: passwordHash,
+          refreshTokens: [],
+        },
+        $unset: {
+          passwordResetTokenHash: 1,
+          passwordResetExpires: 1,
+        },
+      },
+      { runValidators: true }
+    );
+
+    if (updateResult.matchedCount === 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid or expired password reset token',
+      });
+    }
+
+    clearAuthCookies(res);
+    return res.status(200).json({
+      success: true,
+      message: 'Password reset successfully. Please sign in with your new password.',
+    });
+  } catch (error) {
+    return next(error);
   }
 };
 

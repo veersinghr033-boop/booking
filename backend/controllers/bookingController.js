@@ -17,6 +17,7 @@ import {
   getAdminBookingStatusNotificationMessage,
 } from '../utils/bookingLifecycle.js';
 import { recalculateRoomOccupancy } from '../utils/bookingLifecycleService.js';
+import { sendBookingEmail } from '../utils/emailService.js';
 
 // @desc    Create a new booking
 // @route   POST /api/bookings
@@ -442,6 +443,21 @@ export const updateBookingStatus = async (req, res, next) => {
       link: `/student/bookings`,
     });
 
+    const emailEvents = {
+      Approved: 'booking-approved',
+      Rejected: 'booking-rejected',
+      Expired: 'booking-expired',
+      NoShow: 'booking-no-show',
+    };
+    if (emailEvents[status]) {
+      await sendBookingEmail({
+        to: booking.studentDetails?.email,
+        event: emailEvents[status],
+        booking,
+        reason: status === 'Rejected' ? normalizedRejectionReason : '',
+      });
+    }
+
     res.status(200).json({
       success: true,
       message: `Booking status updated to ${status}`,
@@ -650,6 +666,13 @@ export const decideReschedule = async (req, res, next) => {
       message: `Your reschedule request was ${decision.toLowerCase()}.${reason ? ` Reason: ${reason}` : ''}`,
       type: 'booking',
       link: '/student/bookings',
+    });
+
+    await sendBookingEmail({
+      to: booking.studentDetails?.email,
+      event: decision === 'Approved' ? 'reschedule-approved' : 'reschedule-rejected',
+      booking,
+      reason,
     });
 
     res.status(200).json({

@@ -1,8 +1,9 @@
 import Booking from '../models/Booking.js';
 import Room from '../models/Room.js';
 import Notification from '../models/Notification.js';
-import { ACTIVE_BOOKING_STATUSES, appendStatusHistory } from './bookingLifecycle.js';
+import { ACTIVE_BOOKING_STATUSES } from './bookingLifecycle.js';
 import { getOccupiedBedNumbers } from './bedAvailability.js';
+import { sendBookingEmail } from './emailService.js';
 
 export const recalculateRoomOccupancy = async (roomId) => {
   if (!roomId) return;
@@ -38,9 +39,28 @@ export const expireUnpaidBookings = async () => {
   });
 
   for (const booking of bookings) {
-    appendStatusHistory(booking, 'Expired', 'system', 'Payment deadline exceeded');
-    booking.status = 'Expired';
-    await booking.save();
+    const updated = await Booking.updateOne(
+      {
+        _id: booking._id,
+        status: { $in: ['Pending', 'Approved', 'Confirmed'] },
+        paymentStatus: { $ne: 'Paid' },
+        paymentDeadline: { $ne: null, $lte: now },
+      },
+      {
+        $set: { status: 'Expired' },
+        $push: {
+          statusHistory: {
+            previousStatus: booking.status,
+            newStatus: 'Expired',
+            changedBy: 'system',
+            reason: 'Payment deadline exceeded',
+            timestamp: now,
+          },
+        },
+      }
+    );
+    if (updated.matchedCount === 0) continue;
+
     await recalculateRoomOccupancy(booking.roomId);
     await Notification.create({
       recipientId: booking.studentId,
@@ -48,6 +68,11 @@ export const expireUnpaidBookings = async () => {
       message: `Your booking expired because payment was not completed before the deadline.`,
       type: 'booking',
       link: '/student/bookings',
+    });
+    await sendBookingEmail({
+      to: booking.studentDetails?.email,
+      event: 'booking-expired',
+      booking,
     });
   }
 
@@ -57,10 +82,7 @@ export const expireUnpaidBookings = async () => {
 export const markExpiredNoShows = async () => {
   const now = new Date();
   const graceMinutes = Number(process.env.CHECK_IN_GRACE_MINUTES || 120);
-  const bookings = await Booking.find({
-    status: 'Confirmed',
-    paymentStatus: 'Paid',
-  });
+  const bookings = await Booking.find({ status: 'Confirmed', paymentStatus: 'Paid' });
 
   let count = 0;
   for (const booking of bookings) {
@@ -70,10 +92,28 @@ export const markExpiredNoShows = async () => {
     );
     if (now < noShowDeadline) continue;
 
-    appendStatusHistory(booking, 'NoShow', 'system', 'Guest did not check in within the grace period');
-    booking.status = 'NoShow';
-    booking.noShowAt = now;
-    await booking.save();
+    const updated = await Booking.updateOne(
+      {
+        _id: booking._id,
+        status: 'Confirmed',
+        paymentStatus: 'Paid',
+        checkInDate: { $lte: new Date(now.getTime() - graceMinutes * 60 * 1000) },
+      },
+      {
+        $set: { status: 'NoShow', noShowAt: now },
+        $push: {
+          statusHistory: {
+            previousStatus: 'Confirmed',
+            newStatus: 'NoShow',
+            changedBy: 'system',
+            reason: 'Guest did not check in within the grace period',
+            timestamp: now,
+          },
+        },
+      }
+    );
+    if (updated.matchedCount === 0) continue;
+
     await recalculateRoomOccupancy(booking.roomId);
     await Notification.create({
       recipientId: booking.studentId,
@@ -81,6 +121,47 @@ export const markExpiredNoShows = async () => {
       message: `Your booking was marked as No Show after the check-in grace period ended.`,
       type: 'booking',
       link: '/student/bookings',
+    });
+    await sendBookingEmail({
+      to: booking.studentDetails?.email,
+      event: 'booking-no-show',
+      booking,
+    });
+    count += 1;
+  }
+
+  return count;
+};
+
+export const sendPaymentDeadlineReminders = async () => {
+  const now = new Date();
+  const reminderWindowEnd = new Date(now.getTime() + 6 * 60 * 60 * 1000);
+  const candidates = await Booking.find({
+    status: { $in: ['Approved', 'Confirmed'] },
+    paymentStatus: { $ne: 'Paid' },
+    paymentDeadline: { $gt: now, $lte: reminderWindowEnd },
+    reminderSentAt: null,
+  });
+
+  let count = 0;
+  for (const booking of candidates) {
+    const claimedBooking = await Booking.findOneAndUpdate(
+      {
+        _id: booking._id,
+        status: { $in: ['Approved', 'Confirmed'] },
+        paymentStatus: { $ne: 'Paid' },
+        paymentDeadline: { $gt: now, $lte: reminderWindowEnd },
+        reminderSentAt: null,
+      },
+      { $set: { reminderSentAt: now } },
+      { new: true }
+    );
+    if (!claimedBooking) continue;
+
+    await sendBookingEmail({
+      to: claimedBooking.studentDetails?.email,
+      event: 'payment-deadline-reminder',
+      booking: claimedBooking,
     });
     count += 1;
   }

@@ -11,6 +11,12 @@ const HostelDetailsPage = lazy(() =>
   import('./pages/HostelDetailsPage').then(({ HostelDetailsPage }) => ({ default: HostelDetailsPage }))
 );
 const LoginPage = lazy(() => import('./pages/LoginPage').then(({ LoginPage }) => ({ default: LoginPage })));
+const ForgotPasswordPage = lazy(() =>
+  import('./pages/ForgotPasswordPage').then(({ ForgotPasswordPage }) => ({ default: ForgotPasswordPage }))
+);
+const ResetPasswordPage = lazy(() =>
+  import('./pages/ResetPasswordPage').then(({ ResetPasswordPage }) => ({ default: ResetPasswordPage }))
+);
 const RegisterPage = lazy(() =>
   import('./pages/RegisterPage').then(({ RegisterPage }) => ({ default: RegisterPage }))
 );
@@ -52,6 +58,8 @@ export const App: React.FC = () => {
             <Route path="/hostels" element={<HostelsPage />} />
             <Route path="/hostels/:id" element={<HostelDetailsPage />} />
             <Route path="/login" element={<LoginPage />} />
+            <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+            <Route path="/reset-password" element={<ResetPasswordPage />} />
             <Route path="/register" element={<RegisterPage />} />
             <Route
               path="/student"

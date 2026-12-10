@@ -1,14 +1,22 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { Hostel } from '../types';
-import { Star, MapPin, ShieldCheck, Utensils, Wifi, ArrowRight } from 'lucide-react';
+import { Star, MapPin, ShieldCheck, Utensils, Wifi, ArrowRight, Heart } from 'lucide-react';
 import { Tag } from 'antd';
 
 interface HostelCardProps {
   hostel: Hostel;
+  isSaved?: boolean;
+  isPending?: boolean;
+  onToggleWishlist?: (hostel: Hostel) => void;
 }
 
-export const HostelCard: React.FC<HostelCardProps> = ({ hostel }) => {
+export const HostelCard: React.FC<HostelCardProps> = ({
+  hostel,
+  isSaved = false,
+  isPending = false,
+  onToggleWishlist,
+}) => {
   const getGenderTag = (type: string) => {
     switch (type) {
       case 'boys':
@@ -48,6 +56,19 @@ export const HostelCard: React.FC<HostelCardProps> = ({ hostel }) => {
             </span>
           )}
         </div>
+
+        {onToggleWishlist && (
+          <button
+            type="button"
+            aria-label={isSaved ? `Remove ${hostel.name} from saved hostels` : `Save ${hostel.name}`}
+            aria-pressed={isSaved}
+            disabled={isPending}
+            onClick={() => onToggleWishlist(hostel)}
+            className="absolute right-3 top-3 flex h-10 w-10 items-center justify-center rounded-full bg-white/95 text-slate-500 shadow-md transition-colors hover:text-rose-600 disabled:cursor-wait disabled:opacity-70"
+          >
+            <Heart className={`h-5 w-5 ${isSaved ? 'fill-rose-500 text-rose-500' : ''}`} />
+          </button>
+        )}
 
         {/* Rating Badge */}
         <div className="absolute bottom-3 left-3 bg-white/95 backdrop-blur-md px-2.5 py-1 rounded-lg flex items-center gap-1.5 shadow-md">

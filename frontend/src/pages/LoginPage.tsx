@@ -107,6 +107,14 @@ export const LoginPage: React.FC = () => {
                 className="rounded-xl"
                 required
               />
+              <div className="mt-1.5 text-right">
+                <Link
+                  to="/forgot-password"
+                  className="text-xs font-semibold text-indigo-600 hover:underline"
+                >
+                  Forgot password?
+                </Link>
+              </div>
             </div>
 
             <Button

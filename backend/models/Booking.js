@@ -98,6 +98,10 @@ const bookingSchema = new mongoose.Schema(
       default: null,
       index: true,
     },
+    reminderSentAt: {
+      type: Date,
+      default: null,
+    },
     checkedInAt: {
       type: Date,
       default: null,

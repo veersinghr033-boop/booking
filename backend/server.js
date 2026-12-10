@@ -25,9 +25,11 @@ import paymentRoutes from './routes/paymentRoutes.js';
 import reviewRoutes from './routes/reviewRoutes.js';
 import dashboardRoutes from './routes/dashboardRoutes.js';
 import notificationRoutes from './routes/notificationRoutes.js';
+import wishlistRoutes from './routes/wishlistRoutes.js';
 import {
   expireUnpaidBookings,
   markExpiredNoShows,
+  sendPaymentDeadlineReminders,
 } from './utils/bookingLifecycleService.js';
 
 dotenv.config();
@@ -96,6 +98,7 @@ app.use(async (req, res, next) => {
       await Promise.all([
         expireUnpaidBookings(),
         markExpiredNoShows(),
+        sendPaymentDeadlineReminders(),
       ]);
     } catch (e) {
       console.warn('DB connect error in middleware:', e.message);
@@ -132,6 +135,7 @@ app.use('/api/payments', paymentRoutes);
 app.use('/api/reviews', reviewRoutes);
 app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/notifications', notificationRoutes);
+app.use('/api/wishlist', wishlistRoutes);
 
 // Error Middleware
 app.use(notFound);
@@ -180,6 +184,7 @@ const startServer = async () => {
       try {
         await expireUnpaidBookings();
         await markExpiredNoShows();
+        await sendPaymentDeadlineReminders();
       } catch (error) {
         console.error('Booking lifecycle sweep failed:', error.message);
       }

@@ -1,4 +1,5 @@
 import axios, { AxiosRequestConfig } from 'axios';
+import { WishlistItem } from '../types';
 
 const API_BASE_URL =
   import.meta.env.VITE_API_URL ||
@@ -120,6 +121,9 @@ export default api;
 export const authApi = {
   login: (data: any) => api.post('/auth/login', data),
   register: (data: any) => api.post('/auth/register', data),
+  forgotPassword: (data: { email: string }) => api.post('/auth/forgot-password', data),
+  resetPassword: (data: { token: string; password: string }) =>
+    api.post('/auth/reset-password', data),
   refresh: (refreshToken?: string) =>
     api.post('/auth/refresh', refreshToken ? { refreshToken } : {}),
   getSession: () => {
@@ -161,6 +165,15 @@ export const hostelApi = {
   uploadImages: (id: string, formData: FormData) => api.post(`/hostels/${id}/images`, formData),
   deleteImage: (id: string, imageIndex: number) =>
     api.delete(`/hostels/${id}/images/${imageIndex}`),
+};
+
+// Student saved hostels
+export const wishlistApi = {
+  getAll: () => api.get<{ success: boolean; wishlist: WishlistItem[] }>('/wishlist'),
+  add: (hostelId: string) =>
+    api.post<{ success: boolean; message: string }>(`/wishlist/${hostelId}`),
+  remove: (hostelId: string) =>
+    api.delete<{ success: boolean; message: string }>(`/wishlist/${hostelId}`),
 };
 
 // Room Services

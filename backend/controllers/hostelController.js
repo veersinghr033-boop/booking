@@ -8,6 +8,7 @@ import {
   preserveAssignedAmenities,
 } from '../utils/amenityValidation.js';
 import { deleteCloudinaryImageIfUnused } from '../utils/cloudinaryImageCleanup.js';
+import { parseCoordinates } from '../utils/coordinates.js';
 
 const applyLowestRoomPrices = async (hostels) => {
   if (hostels.length === 0) return;
@@ -245,6 +246,8 @@ export const createHostel = async (req, res, next) => {
       city,
       state,
       pincode,
+      latitude,
+      longitude,
       genderType,
       amenities,
       rules,
@@ -254,6 +257,14 @@ export const createHostel = async (req, res, next) => {
       establishedYear,
       adminId,
     } = req.body;
+
+    const coordinates = parseCoordinates(latitude, longitude);
+    if (!coordinates) {
+      return res.status(400).json({
+        success: false,
+        message: 'Provide both valid latitude and longitude coordinates',
+      });
+    }
 
     const targetAdminId = req.user.role === 'superadmin' && adminId ? adminId : req.user._id;
 
@@ -275,6 +286,7 @@ export const createHostel = async (req, res, next) => {
       city,
       state,
       pincode,
+      ...coordinates,
       genderType: genderType || 'coed',
       amenities: Array.isArray(amenities) ? amenities : (amenities ? JSON.parse(amenities) : undefined),
       rules: Array.isArray(rules) ? rules : (rules ? JSON.parse(rules) : undefined),
@@ -343,6 +355,8 @@ export const updateHostel = async (req, res, next) => {
       city,
       state,
       pincode,
+      latitude,
+      longitude,
       genderType,
       amenities,
       rules,
@@ -358,6 +372,17 @@ export const updateHostel = async (req, res, next) => {
     if (city) hostel.city = city;
     if (state) hostel.state = state;
     if (pincode) hostel.pincode = pincode;
+    if (latitude !== undefined || longitude !== undefined) {
+      const coordinates = parseCoordinates(latitude, longitude);
+      if (!coordinates) {
+        return res.status(400).json({
+          success: false,
+          message: 'Provide both valid latitude and longitude coordinates',
+        });
+      }
+      hostel.latitude = coordinates.latitude;
+      hostel.longitude = coordinates.longitude;
+    }
     if (genderType) hostel.genderType = genderType;
     let preservedAmenities = [];
     if (amenities !== undefined) {

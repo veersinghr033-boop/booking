@@ -12,12 +12,20 @@ import {
   StudentDashboardStatsData,
 } from '../components/student-dashboard/StudentDashboardStats';
 import { StudentPaymentHistoryTab } from '../components/student-dashboard/StudentPaymentHistoryTab';
+import { StudentSavedHostelsTab } from '../components/student-dashboard/StudentSavedHostelsTab';
 import { Tabs, Spin, message } from 'antd';
 import { useLiveRefresh } from '../hooks/useLiveRefresh';
 import { TABLE_PAGE_SIZE } from '../components/TablePagination';
+import { useWishlist } from '../hooks/useWishlist';
 
 export const StudentDashboardPage: React.FC = () => {
   const { user } = useAuth();
+  const {
+    items: savedHostels,
+    loading: savedHostelsLoading,
+    busyIds: busySavedHostelIds,
+    removeSavedHostel,
+  } = useWishlist();
 
   const [stats, setStats] = useState<StudentDashboardStatsData | null>(null);
   const [bookings, setBookings] = useState<Booking[]>([]);
@@ -136,6 +144,18 @@ export const StudentDashboardPage: React.FC = () => {
                   page={paymentPage}
                   onPageChange={setPaymentPage}
                   onOpenReceipt={handleOpenReceipt}
+                />
+              ),
+            },
+            {
+              key: 'saved',
+              label: <span className="font-bold text-sm px-2">Saved ({savedHostels.length})</span>,
+              children: (
+                <StudentSavedHostelsTab
+                  items={savedHostels}
+                  loading={savedHostelsLoading}
+                  busyIds={busySavedHostelIds}
+                  onRemove={removeSavedHostel}
                 />
               ),
             },

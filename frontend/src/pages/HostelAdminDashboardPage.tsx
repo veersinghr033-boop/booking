@@ -7,7 +7,7 @@ import {
   dashboardApi,
   paymentApi,
 } from '../services/api';
-import { Hostel, Room, Booking, Payment } from '../types';
+import { Hostel, Room, Booking, Payment, HostelFormValues } from '../types';
 import { BookingBreakdown, RevenuePoint } from '../components/AdminAnalyticsSection';
 import { ReceiptModal } from '../components/ReceiptModal';
 import { BookingsTab } from '../components/hostel-admin/BookingsTab';
@@ -419,13 +419,20 @@ export const HostelAdminDashboardPage: React.FC = () => {
     setHostelModalOpen(true);
   };
 
-  const handleSaveHostel = async (values: any) => {
+  const handleSaveHostel = async (values: HostelFormValues) => {
     if (!hostel || !ensureHostelWritable()) return;
     try {
       setSavingHostel(true);
+      const { coordinates, ...formValues } = values;
       const payload = {
-        ...values,
-        rules: values.rules ? values.rules.split('\n').filter(Boolean) : hostel.rules,
+        ...formValues,
+        latitude: coordinates?.latitude ?? null,
+        longitude: coordinates?.longitude ?? null,
+        rules: Array.isArray(values.rules)
+          ? values.rules
+          : values.rules
+          ? values.rules.split('\n').filter(Boolean)
+          : hostel.rules,
       };
       const res = await hostelApi.update(hostel._id, payload);
       if (res.data.success) {
@@ -446,12 +453,15 @@ export const HostelAdminDashboardPage: React.FC = () => {
     }
   };
 
-  const handleRegisterHostel = async (values: any) => {
+  const handleRegisterHostel = async (values: HostelFormValues) => {
     if (!ensureHostelWritable()) return;
     try {
       setSubmittingRegistration(true);
+      const { coordinates, ...formValues } = values;
       const res = await hostelApi.create({
-        ...values,
+        ...formValues,
+        latitude: coordinates?.latitude ?? null,
+        longitude: coordinates?.longitude ?? null,
         contactPhone: values.contactPhone || user?.phone,
         contactEmail: values.contactEmail || user?.email,
       });
