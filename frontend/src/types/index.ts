@@ -68,10 +68,15 @@ export type BookingStatus =
   | 'Approved'
   | 'Confirmed'
   | 'CheckedIn'
+  | 'InProgress'
+  | 'CheckedOut'
   | 'Rejected'
   | 'Cancelled'
+  | 'NoShow'
+  | 'Expired'
   | 'Completed';
 export type PaymentStatus = 'Pending' | 'Paid' | 'Failed' | 'Refunded';
+export type RefundStatus = 'NotRequired' | 'Pending' | 'Processing' | 'Refunded' | 'Failed';
 
 export interface StudentDetails {
   name: string;
@@ -96,9 +101,39 @@ export interface Booking {
   totalAmount: number;
   status: BookingStatus;
   paymentStatus: PaymentStatus;
+  paymentDeadline?: string;
+  checkedInAt?: string;
+  checkedOutAt?: string;
+  completedAt?: string;
+  cancelledAt?: string;
+  cancellationReason?: string;
+  cancelledBy?: 'guest' | 'admin' | 'system';
+  cancellationCharge?: number;
+  noShowAt?: string;
+  refundStatus: RefundStatus;
+  refundAmount?: number;
+  refundReason?: string;
+  refundTransactionId?: string;
+  rescheduleHistory?: Array<{
+    _id?: string;
+    previousCheckInDate: string;
+    previousCheckOutDate: string;
+    requestedCheckInDate: string;
+    requestedCheckOutDate: string;
+    status: 'Pending' | 'Approved' | 'Rejected';
+    requestedBy: 'guest' | 'admin';
+    reason?: string;
+    decisionReason?: string;
+  }>;
+  statusHistory?: Array<{
+    previousStatus: string;
+    newStatus: BookingStatus;
+    changedBy: 'guest' | 'admin' | 'system';
+    reason?: string;
+    timestamp: string;
+  }>;
   studentDetails: StudentDetails;
   rejectionReason?: string;
-  cancellationReason?: string;
   checkInActual?: string;
   checkOutActual?: string;
   notes?: string;

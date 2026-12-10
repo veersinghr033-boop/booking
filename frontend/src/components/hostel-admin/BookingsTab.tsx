@@ -27,6 +27,10 @@ const statusFilters = [
   'Approved',
   'Confirmed',
   'CheckedIn',
+  'InProgress',
+  'CheckedOut',
+  'NoShow',
+  'Expired',
   'Completed',
   'Cancelled',
 ];
@@ -175,6 +179,10 @@ export const BookingsTab: React.FC<BookingsTabProps> = ({
                       booking.checkInActual ? (
                         <Button
                           size="small"
+                          disabled={!booking.checkOutDate || dayjs().isBefore(dayjs(booking.checkOutDate), 'day')}
+                          title={!booking.checkOutDate || dayjs().isBefore(dayjs(booking.checkOutDate), 'day')
+                            ? `Check-out starts on ${dayjs(booking.checkOutDate).format('DD MMM YYYY')}`
+                            : 'Check-out'}
                           onClick={() => onUpdateStatus(booking._id, 'Completed')}
                           className="rounded-lg text-xs font-semibold bg-emerald-50 text-emerald-700 border-emerald-200"
                         >
@@ -183,6 +191,10 @@ export const BookingsTab: React.FC<BookingsTabProps> = ({
                       ) : (
                         <Button
                           size="small"
+                          disabled={!booking.checkInDate || dayjs().isBefore(dayjs(booking.checkInDate), 'day')}
+                          title={!booking.checkInDate || dayjs().isBefore(dayjs(booking.checkInDate), 'day')
+                            ? `Check-in starts on ${booking.checkInDate ? dayjs(booking.checkInDate).format('DD MMM YYYY') : ''}`
+                            : 'Check-in'}
                           onClick={() => onUpdateStatus(booking._id, 'CheckedIn')}
                           className="rounded-lg text-xs font-semibold bg-indigo-50 text-indigo-700 border-indigo-200"
                         >
@@ -192,12 +204,41 @@ export const BookingsTab: React.FC<BookingsTabProps> = ({
                     )}
 
                     {!readOnly && booking.status === 'CheckedIn' && (
+                      <div className="flex gap-1">
+                        <Button
+                          size="small"
+                          onClick={() => onUpdateStatus(booking._id, 'InProgress')}
+                          className="rounded-lg text-xs font-semibold"
+                        >
+                          Start Stay
+                        </Button>
+                        <Button
+                          size="small"
+                          disabled={!booking.checkOutDate || dayjs().isBefore(dayjs(booking.checkOutDate), 'day')}
+                          onClick={() => onUpdateStatus(booking._id, 'CheckedOut')}
+                          className="rounded-lg text-xs font-semibold bg-emerald-50 text-emerald-700 border-emerald-200"
+                        >
+                          Check-Out
+                        </Button>
+                      </div>
+                    )}
+                    {!readOnly && booking.status === 'InProgress' && (
                       <Button
                         size="small"
-                        onClick={() => onUpdateStatus(booking._id, 'Completed')}
+                        disabled={!booking.checkOutDate || dayjs().isBefore(dayjs(booking.checkOutDate), 'day')}
+                        onClick={() => onUpdateStatus(booking._id, 'CheckedOut')}
                         className="rounded-lg text-xs font-semibold bg-emerald-50 text-emerald-700 border-emerald-200"
                       >
                         Check-Out
+                      </Button>
+                    )}
+                    {!readOnly && booking.status === 'CheckedOut' && (
+                      <Button
+                        size="small"
+                        onClick={() => onUpdateStatus(booking._id, 'Completed')}
+                        className="rounded-lg text-xs font-semibold"
+                      >
+                        Complete
                       </Button>
                     )}
                   </td>

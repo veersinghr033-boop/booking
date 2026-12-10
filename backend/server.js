@@ -25,6 +25,10 @@ import paymentRoutes from './routes/paymentRoutes.js';
 import reviewRoutes from './routes/reviewRoutes.js';
 import dashboardRoutes from './routes/dashboardRoutes.js';
 import notificationRoutes from './routes/notificationRoutes.js';
+import {
+  expireUnpaidBookings,
+  markExpiredNoShows,
+} from './utils/bookingLifecycleService.js';
 
 dotenv.config();
 
@@ -89,6 +93,10 @@ app.use(async (req, res, next) => {
   if (req.path.startsWith('/api')) {
     try {
       await connectDB();
+      await Promise.all([
+        expireUnpaidBookings(),
+        markExpiredNoShows(),
+      ]);
     } catch (e) {
       console.warn('DB connect error in middleware:', e.message);
     }
@@ -168,6 +176,15 @@ const startServer = async () => {
     });
 
     setRealtimeServer(io);
+    const lifecycleInterval = setInterval(async () => {
+      try {
+        await expireUnpaidBookings();
+        await markExpiredNoShows();
+      } catch (error) {
+        console.error('Booking lifecycle sweep failed:', error.message);
+      }
+    }, 60 * 1000);
+    lifecycleInterval.unref();
 
     httpServer.listen(PORT, () => {
       console.log(`🚀 Hostel Booking API Server running on port ${PORT} [${process.env.NODE_ENV || 'development'}]`);

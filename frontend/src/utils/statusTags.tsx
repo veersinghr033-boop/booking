@@ -11,6 +11,14 @@ export const getBookingStatusTag = (status: string) => {
       return <Tag color="processing" className="font-bold m-0">AWAITING PAYMENT</Tag>;
     case 'CheckedIn':
       return <Tag color="blue" className="font-bold m-0">CHECKED IN</Tag>;
+    case 'InProgress':
+      return <Tag color="geekblue" className="font-bold m-0">IN PROGRESS</Tag>;
+    case 'CheckedOut':
+      return <Tag color="green" className="font-bold m-0">CHECKED OUT</Tag>;
+    case 'NoShow':
+      return <Tag color="magenta" className="font-bold m-0">NO SHOW</Tag>;
+    case 'Expired':
+      return <Tag color="default" className="font-bold m-0">EXPIRED</Tag>;
     case 'Completed':
       return <Tag color="cyan" className="font-bold m-0">COMPLETED</Tag>;
     case 'Cancelled':

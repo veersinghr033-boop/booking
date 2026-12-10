@@ -187,6 +187,16 @@ export const bookingApi = {
     api.patch(`/bookings/${id}/status`, data),
   cancel: (id: string, data?: { cancellationReason?: string }) =>
     api.post(`/bookings/${id}/cancel`, data),
+  reschedule: (id: string, data: { checkInDate: string; checkOutDate: string; reason?: string }) =>
+    api.post(`/bookings/${id}/reschedule`, data),
+  decideReschedule: (id: string, rescheduleId: string, data: { decision: 'Approved' | 'Rejected'; reason?: string }) =>
+    api.post(`/bookings/${id}/reschedule/${rescheduleId}/decision`, data),
+  updateRefund: (id: string, data: {
+    refundStatus: 'NotRequired' | 'Pending' | 'Processing' | 'Refunded' | 'Failed';
+    refundAmount?: number;
+    refundReason?: string;
+    refundTransactionId?: string;
+  }) => api.patch(`/bookings/${id}/refund`, data),
 };
 
 // Payment Services

@@ -11,9 +11,12 @@ import {
 } from '../utils/calendarMonthPricing.js';
 import {
   ACTIVE_BOOKING_STATUSES,
+  appendStatusHistory,
+  calculateCancellationCharge,
   getAdminBookingTransitionError,
   getAdminBookingStatusNotificationMessage,
 } from '../utils/bookingLifecycle.js';
+import { recalculateRoomOccupancy } from '../utils/bookingLifecycleService.js';
 
 // @desc    Create a new booking
 // @route   POST /api/bookings
@@ -156,6 +159,17 @@ export const createBooking = async (req, res, next) => {
       totalAmount,
       status: 'Pending',
       paymentStatus: 'Pending',
+      paymentDeadline: new Date(
+        Date.now() + Number(process.env.PAYMENT_DEADLINE_MINUTES || 15) * 60 * 1000
+      ),
+      refundStatus: 'NotRequired',
+      statusHistory: [{
+        previousStatus: '',
+        newStatus: 'Pending',
+        changedBy: 'guest',
+        reason: 'Booking request created',
+        timestamp: new Date(),
+      }],
       studentDetails: finalStudentDetails,
       notes: notes || '',
     });
@@ -328,7 +342,17 @@ export const updateBookingStatus = async (req, res, next) => {
     const { status, rejectionReason } = req.body;
     const normalizedRejectionReason =
       typeof rejectionReason === 'string' ? rejectionReason.trim() : '';
-    const allowed = ['Approved', 'Rejected', 'CheckedIn', 'Completed'];
+    const allowed = [
+      'Approved',
+      'Rejected',
+      'CheckedIn',
+      'InProgress',
+      'CheckedOut',
+      'Completed',
+      'Cancelled',
+      'NoShow',
+      'Expired',
+    ];
 
     if (!allowed.includes(status)) {
       return res.status(400).json({ success: false, message: 'Invalid status' });
@@ -359,15 +383,46 @@ export const updateBookingStatus = async (req, res, next) => {
       });
     }
 
+    appendStatusHistory(
+      booking,
+      status,
+      req.user.role === 'student' ? 'guest' : 'admin',
+      normalizedRejectionReason || ''
+    );
     booking.status = status;
     if (status === 'Rejected') {
       booking.rejectionReason = normalizedRejectionReason;
     }
     if (status === 'CheckedIn') {
       booking.checkInActual = new Date();
+      booking.checkedInAt = new Date();
+    }
+    if (status === 'InProgress' && !booking.checkedInAt) {
+      booking.checkedInAt = booking.checkInActual || new Date();
+    }
+    if (status === 'CheckedOut') {
+      booking.checkOutActual = new Date();
+      booking.checkedOutAt = new Date();
     }
     if (status === 'Completed') {
       booking.checkOutActual = new Date();
+      booking.checkedOutAt = booking.checkedOutAt || new Date();
+      booking.completedAt = new Date();
+    }
+    if (status === 'NoShow') {
+      booking.noShowAt = new Date();
+    }
+    if (status === 'Cancelled') {
+      booking.cancelledAt = new Date();
+      booking.cancelledBy = req.user.role === 'student' ? 'guest' : 'admin';
+      booking.cancellationReason = normalizedRejectionReason || 'Cancelled by admin';
+      const charge = calculateCancellationCharge(booking);
+      booking.cancellationCharge = charge;
+      if (booking.paymentStatus === 'Paid') {
+        booking.refundAmount = Math.max(0, booking.totalAmount - charge);
+        booking.refundStatus = booking.refundAmount > 0 ? 'Pending' : 'NotRequired';
+        booking.refundReason = 'Booking cancelled';
+      }
     }
 
     const notificationMessage = getAdminBookingStatusNotificationMessage(
@@ -377,6 +432,7 @@ export const updateBookingStatus = async (req, res, next) => {
     );
 
     await booking.save();
+    await recalculateRoomOccupancy(booking.roomId);
 
     await Notification.create({
       recipientId: booking.studentId,
@@ -416,16 +472,31 @@ export const cancelBooking = async (req, res, next) => {
       return res.status(403).json({ success: false, message: 'Unauthorized' });
     }
 
-    if (['CheckedIn', 'Completed', 'Cancelled'].includes(booking.status)) {
+    if (['CheckedIn', 'InProgress', 'CheckedOut', 'Completed', 'Cancelled', 'NoShow', 'Expired'].includes(booking.status)) {
       return res.status(400).json({
         success: false,
         message: `Cannot cancel a booking that is already ${booking.status.toLowerCase()}`,
       });
     }
 
+    appendStatusHistory(
+      booking,
+      'Cancelled',
+      isStudent ? 'guest' : 'admin',
+      cancellationReason || 'Cancelled by user'
+    );
     booking.status = 'Cancelled';
     booking.cancellationReason = cancellationReason || 'Cancelled by user';
+    booking.cancelledAt = new Date();
+    booking.cancelledBy = isStudent ? 'guest' : 'admin';
+    booking.cancellationCharge = calculateCancellationCharge(booking);
+    if (booking.paymentStatus === 'Paid') {
+      booking.refundAmount = Math.max(0, booking.totalAmount - booking.cancellationCharge);
+      booking.refundStatus = booking.refundAmount > 0 ? 'Pending' : 'NotRequired';
+      booking.refundReason = booking.cancellationReason;
+    }
     await booking.save();
+    await recalculateRoomOccupancy(booking.roomId);
 
     // Notify other party
     const targetUserId = isStudent ? booking.hostelId.adminId : booking.studentId;
@@ -440,6 +511,206 @@ export const cancelBooking = async (req, res, next) => {
     res.status(200).json({
       success: true,
       message: 'Booking cancelled successfully',
+      booking,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc Request or approve booking reschedule
+export const rescheduleBooking = async (req, res, next) => {
+  try {
+    const { checkInDate, checkOutDate, reason = '' } = req.body;
+    const booking = await Booking.findById(req.params.id).populate('hostelId');
+    if (!booking) {
+      return res.status(404).json({ success: false, message: 'Booking not found' });
+    }
+
+    const isStudent = booking.studentId.toString() === req.user._id.toString();
+    const isSuperAdmin = req.user.role === 'superadmin';
+    const isHostelAdmin = booking.hostelId.adminId.toString() === req.user._id.toString();
+    if (!isStudent && !isSuperAdmin && !isHostelAdmin) {
+      return res.status(403).json({ success: false, message: 'Unauthorized' });
+    }
+    if (!['Pending', 'Approved', 'Confirmed'].includes(booking.status)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Only upcoming bookings can be rescheduled',
+      });
+    }
+
+    const requestedCheckIn = new Date(checkInDate);
+    const requestedCheckOut = new Date(checkOutDate);
+    if (
+      Number.isNaN(requestedCheckIn.getTime()) ||
+      Number.isNaN(requestedCheckOut.getTime()) ||
+      requestedCheckIn >= requestedCheckOut ||
+      requestedCheckIn < new Date(new Date().setHours(0, 0, 0, 0))
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: 'Provide valid future check-in and check-out dates',
+      });
+    }
+
+    const overlaps = await Booking.find({
+      _id: { $ne: booking._id },
+      roomId: booking.roomId,
+      status: { $in: ACTIVE_BOOKING_STATUSES },
+      checkInDate: { $lt: requestedCheckOut },
+      checkOutDate: { $gt: requestedCheckIn },
+    });
+    const occupied = getOccupiedBedNumbers(overlaps, (await Room.findById(booking.roomId))?.capacity || 0);
+    const bookingBeds = booking.bedNumbers?.length
+      ? booking.bedNumbers
+      : booking.bedNumber ? [booking.bedNumber] : [];
+    if (bookingBeds.some((bedNumber) => occupied.includes(bedNumber))) {
+      return res.status(409).json({
+        success: false,
+        message: 'The selected dates overlap another reservation',
+      });
+    }
+
+    booking.rescheduleHistory = Array.isArray(booking.rescheduleHistory)
+      ? booking.rescheduleHistory
+      : [];
+    booking.rescheduleHistory.push({
+      previousCheckInDate: booking.checkInDate,
+      previousCheckOutDate: booking.checkOutDate,
+      requestedCheckInDate: requestedCheckIn,
+      requestedCheckOutDate: requestedCheckOut,
+      status: 'Pending',
+      requestedBy: isStudent ? 'guest' : 'admin',
+      reason: String(reason || '').trim(),
+      requestedAt: new Date(),
+    });
+    await booking.save();
+
+    const targetId = isStudent ? booking.hostelId.adminId : booking.studentId;
+    await Notification.create({
+      recipientId: targetId,
+      title: `Reschedule Requested for #${booking.bookingId}`,
+      message: `New dates requested: ${requestedCheckIn.toISOString().slice(0, 10)} to ${requestedCheckOut.toISOString().slice(0, 10)}.`,
+      type: 'booking',
+      link: isStudent ? '/hostel-admin/bookings' : '/student/bookings',
+    });
+
+    res.status(200).json({
+      success: true,
+      message: 'Reschedule request submitted',
+      booking,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const decideReschedule = async (req, res, next) => {
+  try {
+    const { decision, reason = '' } = req.body;
+    if (!['Approved', 'Rejected'].includes(decision)) {
+      return res.status(400).json({ success: false, message: 'Decision must be Approved or Rejected' });
+    }
+
+    const booking = await Booking.findById(req.params.id).populate('hostelId');
+    if (!booking) {
+      return res.status(404).json({ success: false, message: 'Booking not found' });
+    }
+    const isSuperAdmin = req.user.role === 'superadmin';
+    const isHostelAdmin = booking.hostelId.adminId.toString() === req.user._id.toString();
+    if (!isSuperAdmin && !isHostelAdmin) {
+      return res.status(403).json({ success: false, message: 'Not authorized' });
+    }
+
+    const request = booking.rescheduleHistory?.id(req.params.rescheduleId);
+    if (!request || request.status !== 'Pending') {
+      return res.status(404).json({ success: false, message: 'Pending reschedule request not found' });
+    }
+
+    request.status = decision;
+    request.decidedBy = req.user._id;
+    request.decisionReason = String(reason || '').trim();
+    request.decidedAt = new Date();
+
+    if (decision === 'Approved') {
+      booking.checkInDate = request.requestedCheckInDate;
+      booking.checkOutDate = request.requestedCheckOutDate;
+      booking.totalDays = Math.max(
+        1,
+        countCalendarNights(request.requestedCheckInDate, request.requestedCheckOutDate)
+      );
+      appendStatusHistory(booking, booking.status, 'admin', 'Booking dates rescheduled');
+    }
+    await booking.save();
+
+    await Notification.create({
+      recipientId: booking.studentId,
+      title: `Reschedule ${decision} for #${booking.bookingId}`,
+      message: `Your reschedule request was ${decision.toLowerCase()}.${reason ? ` Reason: ${reason}` : ''}`,
+      type: 'booking',
+      link: '/student/bookings',
+    });
+
+    res.status(200).json({
+      success: true,
+      message: `Reschedule request ${decision.toLowerCase()}`,
+      booking,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const updateRefund = async (req, res, next) => {
+  try {
+    const { refundStatus, refundAmount, refundReason, refundTransactionId } = req.body;
+    const allowedStatuses = ['NotRequired', 'Pending', 'Processing', 'Refunded', 'Failed'];
+    if (!allowedStatuses.includes(refundStatus)) {
+      return res.status(400).json({ success: false, message: 'Invalid refund status' });
+    }
+
+    const booking = await Booking.findById(req.params.id).populate('hostelId');
+    if (!booking) {
+      return res.status(404).json({ success: false, message: 'Booking not found' });
+    }
+    const isSuperAdmin = req.user.role === 'superadmin';
+    const isHostelAdmin = booking.hostelId.adminId.toString() === req.user._id.toString();
+    if (!isSuperAdmin && !isHostelAdmin) {
+      return res.status(403).json({ success: false, message: 'Not authorized' });
+    }
+
+    if (refundAmount !== undefined) {
+      const amount = Number(refundAmount);
+      if (!Number.isFinite(amount) || amount < 0 || amount > booking.totalAmount) {
+        return res.status(400).json({
+          success: false,
+          message: 'Refund amount must be between 0 and the booking amount',
+        });
+      }
+      booking.refundAmount = amount;
+    }
+    booking.refundStatus = refundStatus;
+    if (refundReason !== undefined) booking.refundReason = String(refundReason).trim();
+    if (refundTransactionId !== undefined) {
+      booking.refundTransactionId = String(refundTransactionId).trim();
+    }
+    if (refundStatus === 'Refunded') {
+      booking.paymentStatus = 'Refunded';
+    }
+    await booking.save();
+
+    await Notification.create({
+      recipientId: booking.studentId,
+      title: `Refund ${refundStatus} for #${booking.bookingId}`,
+      message: `Refund status is ${refundStatus}.${booking.refundAmount ? ` Amount: ₹${booking.refundAmount}.` : ''}`,
+      type: 'payment',
+      link: '/student/bookings',
+    });
+
+    res.status(200).json({
+      success: true,
+      message: 'Refund status updated',
       booking,
     });
   } catch (error) {

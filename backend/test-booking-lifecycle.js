@@ -19,7 +19,18 @@ test('payment confirmation cannot be performed by an admin status update', () =>
 test('check-in and checkout follow the confirmed booking lifecycle', () => {
   assert.equal(canAdminTransitionBooking('Confirmed', 'CheckedIn'), true);
   assert.equal(canAdminTransitionBooking('CheckedIn', 'Completed'), true);
+  assert.equal(canAdminTransitionBooking('CheckedIn', 'InProgress'), true);
+  assert.equal(canAdminTransitionBooking('InProgress', 'CheckedOut'), true);
+  assert.equal(canAdminTransitionBooking('CheckedOut', 'Completed'), true);
   assert.equal(canAdminTransitionBooking('Confirmed', 'Completed'), false);
+});
+
+test('cancellation expiration and no-show transitions are validated', () => {
+  assert.equal(canAdminTransitionBooking('Pending', 'Cancelled'), true);
+  assert.equal(canAdminTransitionBooking('Approved', 'Cancelled'), true);
+  assert.equal(canAdminTransitionBooking('Confirmed', 'Cancelled'), true);
+  assert.equal(canAdminTransitionBooking('Confirmed', 'NoShow'), true);
+  assert.equal(canAdminTransitionBooking('Approved', 'Expired'), true);
 });
 
 test('rejection requires a reason', () => {
@@ -50,7 +61,7 @@ test('check-in requires paid confirmation', () => {
   );
   assert.equal(
     getAdminBookingTransitionError({ ...confirmedBooking, paymentStatus: 'Paid' }, 'CheckedIn'),
-    null,
+    'Check-in date is missing',
   );
 });
 
@@ -59,6 +70,32 @@ test('legacy confirmed bookings with a check-in timestamp can be checked out', (
     status: 'Confirmed',
     paymentStatus: 'Paid',
     checkInActual: new Date(),
+    checkOutDate: new Date(Date.now() - 24 * 60 * 60 * 1000),
   };
   assert.equal(getAdminBookingTransitionError(legacyCheckedInBooking, 'Completed'), null);
+});
+
+test('check-in and checkout are blocked before their scheduled dates', () => {
+  const futureCheckIn = new Date(Date.now() + 24 * 60 * 60 * 1000);
+  const futureCheckOut = new Date(Date.now() + 48 * 60 * 60 * 1000);
+  const booking = {
+    status: 'Confirmed',
+    paymentStatus: 'Paid',
+    checkInDate: futureCheckIn,
+  };
+
+  assert.equal(
+    getAdminBookingTransitionError(booking, 'CheckedIn'),
+    'Check-in is not allowed before the scheduled check-in date',
+  );
+
+  const checkedInBooking = {
+    status: 'CheckedIn',
+    paymentStatus: 'Paid',
+    checkOutDate: futureCheckOut,
+  };
+  assert.equal(
+    getAdminBookingTransitionError(checkedInBooking, 'Completed'),
+    'Check-out is not allowed before the scheduled check-out date',
+  );
 });

@@ -5,6 +5,7 @@ import Hostel from '../models/Hostel.js';
 import Notification from '../models/Notification.js';
 import { getRazorpayInstance } from '../config/razorpay.js';
 import { generateTransactionId, generateReceiptNumber } from '../utils/bookingIdGenerator.js';
+import { appendStatusHistory } from '../utils/bookingLifecycle.js';
 
 // @desc    Create Razorpay Order for a booking
 // @route   POST /api/payments/create-order
@@ -24,6 +25,19 @@ export const createRazorpayOrder = async (req, res, next) => {
 
     if (booking.paymentStatus === 'Paid') {
       return res.status(400).json({ success: false, message: 'This booking has already been paid for' });
+    }
+
+    if (
+      booking.paymentDeadline &&
+      new Date() > new Date(booking.paymentDeadline)
+    ) {
+      booking.status = 'Expired';
+      appendStatusHistory(booking, 'Expired', 'system', 'Payment deadline exceeded');
+      await booking.save();
+      return res.status(400).json({
+        success: false,
+        message: 'Payment deadline has expired',
+      });
     }
 
     if (!['Approved', 'Confirmed'].includes(booking.status)) {
@@ -187,7 +201,9 @@ export const verifyRazorpayPayment = async (req, res, next) => {
 
     // Update booking status
     booking.paymentStatus = 'Paid';
+    booking.refundStatus = 'NotRequired';
     if (booking.status === 'Approved') {
+      appendStatusHistory(booking, 'Confirmed', 'system', 'Payment completed');
       booking.status = 'Confirmed';
     }
     await booking.save();
