@@ -1,49 +1,93 @@
 # HostelHub – Hostel Booking & Living Management System
 
-A modern, responsive, and robust **Hostel Booking Management System** built with **React, Vite, TypeScript, Tailwind CSS, Ant Design** on the frontend and **Node.js, Express, MongoDB (Mongoose), JWT, and Razorpay** on the backend.
+A modern, responsive **hostel booking management system** built with **React, Vite, TypeScript, Tailwind CSS and Ant Design** on the frontend, and **Node.js, Express, MongoDB (Mongoose), JWT, Socket.IO and Razorpay** on the backend.
 
 ---
 
-## 🚀 Key Features & Capabilities
+## 🚀 Key Features
 
 ### 1. Three-Tier Role-Based Access Control (RBAC)
-- 👑 **Super Admin Dashboard**:
-  - Global KPI metrics: total hostels, active admins, students, bookings, and revenue volume.
-  - Approve or decline hostel registration requests with custom feedback.
-  - Manage all platform hostels and individual listings.
-  - Manage user accounts, create new hostel admin credentials, activate/deactivate accounts.
-  - Full platform transaction and booking inspection.
 
-- 🏢 **Hostel Admin Dashboard**:
-  - Manage hostel profile, description, address, amenities, and house rules.
-  - Add, edit, and delete rooms with custom sharing configurations (Single, Double, Triple, Dormitory).
-  - Set bed capacities, monthly rent, and daily rates.
-  - Real-time room bed occupancy analytics and occupancy rate tracking.
-  - Approve or reject student booking requests, with a required reason for rejections.
-  - Manage paid booking check-ins and completed check-outs.
-  - View resident profiles, emergency contacts, and revenue logs.
+- 👑 **Super Admin**
+  - Platform KPIs: hostels, admins, students, bookings and revenue.
+  - Approve or reject hostel registrations with feedback. Rejected hostels keep a read-only dashboard.
+  - Manage hostels, user accounts and hostel-admin credentials (activate / deactivate).
+  - Inspect all bookings and payments, and manage refunds.
 
-- 🎓 **Student / Resident Portal**:
-  - Browse verified hostels with interactive search and multi-criteria filters (City, Gender Category, Monthly Budget, Amenities).
-  - Switch between filtered hostel cards and an OpenStreetMap view; listings without coordinates are omitted from the map.
-  - View detailed room cards with bed availability and amenities.
-  - Real-time availability check preventing double-booking and date collisions.
-  - Automatic price calculation based on chosen check-in and check-out dates.
-  - Pay only after hostel admin approval; bookings are confirmed after payment verification.
-  - Secure checkout with Razorpay integration and instant test payment simulator.
-  - Download and print digital payment receipts with transaction IDs.
-  - Submit ratings and reviews for stayed hostels.
-  - Cancel bookings according to cancellation policies.
-  - Save approved hostels to a personal wishlist and revisit current prices from the dashboard.
-  - Request password reset links and receive booking, payment, reschedule, and deadline reminder emails.
+- 🏢 **Hostel Admin**
+  - Manage hostel profile, images, amenities and house rules.
+  - Add, edit and delete rooms (Single, Double, Triple, Dormitory) with bed capacity, monthly rent, daily rate and calendar-month pricing.
+  - Live bed occupancy and occupancy-rate analytics.
+  - Approve or reject booking requests (rejection reason required).
+  - Run the stay lifecycle: **Check-In → Start Stay → Check-Out → Complete**. Each action unlocks only on the correct date.
+  - Approve or reject guest **reschedule requests**, and update **refund status**.
+  - View a full **status history** (who changed what, and when) for every booking.
+
+- 🎓 **Student / Resident**
+  - Search verified hostels by city, gender category, budget and amenities.
+  - Real-time bed availability that prevents double-booking and date collisions.
+  - Automatic price calculation from the chosen dates.
+  - Pay only after the hostel approves, within the payment window. Secure checkout with Razorpay (and a test payment simulator).
+  - Printable receipts with transaction IDs.
+  - Ratings and reviews, allowed only after checkout.
+  - Cancel with a tiered cancellation fee, and request new dates (reschedule).
+
+### 2. Real-Time & Automation
+
+- **Socket.IO** pushes live booking and notification updates (authenticated at `/socket.io`).
+- **Automatic expiry:** an unpaid `Approved` booking becomes `Expired` once its payment deadline passes. The student is notified and the beds are released.
+- **Automatic no-show:** a `Confirmed`, paid booking becomes `NoShow` if the guest has not checked in after the grace period.
+- A background sweep runs every **60 seconds** and recalculates room occupancy whenever a booking expires or becomes a no-show.
+
+### 3. Security
+
+- Short-lived **access tokens** with **refresh-token rotation** and session handling through HTTP-only cookies.
+- Role-based route guards and write-permission checks for hostel admins.
+- Razorpay HMAC signature verification.
+- Cloudinary image upload with automatic cleanup of replaced images.
 
 ---
 
-## Booking Status Lifecycle
+## 🔄 Booking Status Lifecycle
 
-`Pending` → `Approved` or `Rejected` → `Confirmed` after verified payment → `CheckedIn` → `Completed`.
+```
+Pending ──► Approved ──► Confirmed ──► CheckedIn ──► InProgress ──► CheckedOut ──► Completed
+   │            │             │
+   ▼            ▼             ▼
+Rejected     Expired        NoShow
+                  (any pre-stay state) ──► Cancelled
+```
 
-Students choose their room and beds when submitting a request. Pending and approved requests reserve those beds; students can review only after checkout is completed.
+| Status | Meaning |
+| :--- | :--- |
+| `Pending` | Student submitted a request. Beds are held. |
+| `Approved` | Hostel approved. The student must pay before `paymentDeadline`. |
+| `Rejected` | Hostel declined (reason recorded). |
+| `Expired` | Payment window passed without payment (set automatically). |
+| `Confirmed` | Payment verified. |
+| `NoShow` | Paid guest did not check in within the grace period (set automatically). |
+| `CheckedIn` | Admin checked the guest in on or after the check-in date. |
+| `InProgress` | Stay has started. |
+| `CheckedOut` | Guest left, on or after the check-out date. |
+| `Completed` | Booking closed. Reviews are now allowed. |
+| `Cancelled` | Cancelled by the guest or the hostel. |
+
+Every transition is stored in `statusHistory` with the previous status, new status, actor (`guest`, `admin` or `system`), reason and timestamp.
+
+### Cancellation fees
+
+| When the guest cancels | Fee |
+| :--- | :--- |
+| 7 or more days before check-in | 10% of total |
+| 1 to 7 days before check-in | 25% |
+| Less than 24 hours before check-in | 50% |
+| After check-in time | 100% |
+
+The charge is stored as `cancellationCharge`. Refund progress is tracked with `refundStatus` (`NotRequired`, `Pending`, `Processing`, `Refunded`, `Failed`) and `refundAmount`.
+
+### Rescheduling
+
+A guest requests new dates. The booking keeps its old dates until the hostel approves, and each request is stored in `rescheduleHistory` (`Pending`, `Approved` or `Rejected`).
 
 ---
 
@@ -51,130 +95,167 @@ Students choose their room and beds when submitting a request. Pending and appro
 
 | Layer | Technologies |
 | :--- | :--- |
-| **Frontend** | React 18, Vite, TypeScript, Tailwind CSS, Ant Design 5, Lucide Icons, Axios, Day.js |
-| **Backend** | Node.js (ES Modules), Express.js, Socket.IO, Mongoose, JWT, bcryptjs, Multer, Cloudinary SDK, Razorpay SDK |
-| **Database** | MongoDB Atlas (Production & Development) with automated In-Memory MongoDB fallback |
+| **Frontend** | React 18, Vite, TypeScript, Tailwind CSS, Ant Design 5, Lucide Icons, Axios, Day.js, Socket.IO client |
+| **Backend** | Node.js (ES Modules), Express 5, Socket.IO, Mongoose, JWT, bcryptjs, Multer, Cloudinary SDK, Razorpay SDK |
+| **Database** | MongoDB Atlas, with an automatic in-memory MongoDB fallback for local testing |
 
 ---
 
-## 🗄️ Database Setup (MongoDB Atlas & In-Memory Fallback)
+## ⚙️ Environment Variables
 
-The system is configured to support **MongoDB Atlas** out-of-the-box, with an automatic embedded in-memory database fallback so that you can test immediately with zero external setup.
+Create `backend/.env`:
 
-### Connecting to MongoDB Atlas:
-1. Open [backend/.env](file:///c:/Users/CT_USER/Documents/booking/backend/.env).
-2. Set your `MONGO_URI` to your MongoDB Atlas connection string:
-   ```env
-   MONGO_URI=mongodb+srv://<username>:<password>@cluster0.your-subdomain.mongodb.net/hostel_booking?retryWrites=true&w=majority
-   ```
-3. When the server boots up, it will connect to your MongoDB Atlas cluster and automatically seed demo data on first run.
-4. If `MONGO_URI` is not provided or credentials are placeholder, the system gracefully falls back to an embedded in-memory MongoDB server for testing.
-
----
-
-## 🔑 Pre-Seeded Demo Accounts (One-Click Login on UI)
-
-| Role | Email Address | Password | Permissions |
+| Variable | Required | Default | Purpose |
 | :--- | :--- | :--- | :--- |
-| **Super Admin** | `superadmin@hostelhub.com` | `Admin@12345` | Global oversight, approvals, user management |
-| **Hostel Admin 1** | `admin.skyline@hostelhub.com` | `Hostel@12345` | Skyline Elite Living (Bangalore) manager |
-| **Hostel Admin 2** | `admin.greenwood@hostelhub.com` | `Hostel@12345` | Greenwood Girls Residency (Pune) manager |
-| **Student** | `student@hostelhub.com` | `Student@12345` | Resident Aarav Patel (NIT) |
+| `MONGO_URI` | Yes (prod) | in-memory DB | MongoDB Atlas connection string |
+| `JWT_SECRET` | Yes | – | Signs access tokens |
+| `JWT_REFRESH_SECRET` | Yes | – | Signs refresh tokens |
+| `JWT_ACCESS_EXPIRE` | No | `15m` | Access-token lifetime |
+| `JWT_REFRESH_EXPIRE` | No | `7d` | Refresh-token lifetime |
+| `CLIENT_URL` | Yes (prod) | – | Frontend origin, for CORS and cookies |
+| `PORT` | No | `5001` | API port |
+| `RAZORPAY_KEY_ID` / `RAZORPAY_KEY_SECRET` | For live payments | test simulator | Razorpay credentials |
+| `CLOUDINARY_CLOUD_NAME` / `CLOUDINARY_API_KEY` / `CLOUDINARY_API_SECRET` | For image upload | – | Image storage |
+| `PAYMENT_DEADLINE_MINUTES` | No | `15` | Time a student has to pay after approval |
+| `CHECK_IN_GRACE_MINUTES` | No | `120` | Minutes after check-in time before a paid booking becomes `NoShow` |
 
-*(Note: The Login screen includes one-click demo login buttons to auto-fill these credentials instantly!)*
+Create `frontend/.env` for production:
+
+| Variable | Purpose |
+| :--- | :--- |
+| `VITE_API_URL` | Backend API URL, ending in `/api` |
+| `VITE_REALTIME_URL` | Backend origin for Socket.IO |
+
+> **Never commit `.env` files or real keys.**
 
 ---
 
-## 🏃 Quick Start Guide
+## 🗄️ Database Setup
 
-### Step 1: Start the Backend Server
+1. Set `MONGO_URI` in `backend/.env`:
+   ```env
+   MONGO_URI=mongodb+srv://<username>:<password>@cluster0.xxxxx.mongodb.net/hostel_booking?retryWrites=true&w=majority
+   ```
+2. On first boot the server connects and seeds demo data.
+3. If `MONGO_URI` is missing or a placeholder, the server falls back to an embedded in-memory MongoDB, so you can test with zero setup. Data resets on each restart.
+
+---
+
+## 🔑 Demo Accounts (local development only)
+
+Seeded for testing, with one-click login buttons on the login screen.
+
+| Role | Email | Password |
+| :--- | :--- | :--- |
+| Super Admin | `superadmin@hostelhub.com` | `Admin@12345` |
+| Hostel Admin 1 | `admin.skyline@hostelhub.com` | `Hostel@12345` |
+| Hostel Admin 2 | `admin.greenwood@hostelhub.com` | `Hostel@12345` |
+| Student | `student@hostelhub.com` | `Student@12345` |
+
+> ⚠️ **Do not seed or expose these accounts in production.** Change the passwords or remove the seed data before going public.
+
+---
+
+## 🏃 Quick Start
+
 ```bash
+# Backend
 cd backend
-npm run dev
-# or: node server.js
-```
-- API runs on: `http://localhost:5001`
-- Health check: `http://localhost:5001/api/health`
+npm install
+npm run dev          # http://localhost:5001  ·  health: /api/health
 
-### Step 2: Start the Frontend Application
-```bash
+# Frontend (new terminal)
 cd frontend
-npm run dev
+npm install
+npm run dev          # http://localhost:5173
+
+# Optional: re-run the seed script
+cd backend && npm run seed
 ```
-- Frontend runs on: `http://localhost:5173`
 
-The standalone backend provides authenticated Socket.IO updates at `/socket.io`. For production deployments, set `VITE_API_URL` to the persistent backend API URL (ending in `/api`), `VITE_REALTIME_URL` to that backend's origin, and backend `CLIENT_URL` to the frontend origin. Vercel serverless deployments cannot host persistent WebSocket connections; if no realtime URL is configured, screens use periodic refresh as a fallback.
+From the repo root you can also use `npm run dev:backend`, `npm run dev:frontend`, `npm run build:frontend` and `npm run seed`.
 
-### Email Notifications
+### Production notes
 
-Copy `backend/.env.example` to `backend/.env` and configure `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, and `EMAIL_FROM` to deliver email through your SMTP provider. Set `CLIENT_URL` to the frontend origin so password-reset and dashboard links point to the correct deployment. SMTP settings are optional in development; when omitted, email content is logged locally and reset tokens are redacted.
+- Set `VITE_API_URL`, `VITE_REALTIME_URL` and the backend `CLIENT_URL` as described above.
+- **Serverless hosts (e.g. Vercel) cannot keep WebSockets or the 60-second background sweep running.** Without a realtime URL the UI falls back to periodic refresh. For reliable auto-expiry and no-show handling, host the backend on a persistent server (Render, Railway, a VPS), or trigger the lifecycle sweep with a scheduled cron job.
 
-Hostel map tiles use OpenStreetMap and require no map API key. Hostel admins can set or adjust map coordinates by placing a pin or using the browser's location control.
+---
 
-### Step 3: Run Seed Script Manually (Optional)
+## 🧪 Tests
+
 ```bash
 cd backend
-npm run seed
+node test-booking-lifecycle.js      # status transitions
+node --test utils/                  # amenity validation, calendar pricing, tokens, Cloudinary cleanup
 ```
 
 ---
 
 ## 📡 REST API Reference
 
-### 🔐 Authentication (`/api/auth`)
-- `POST /api/auth/register` - Create student or hostel admin account
-- `POST /api/auth/login` - Authenticate user & issue HTTP-only cookie + JWT token
-- `POST /api/auth/forgot-password` - Request a single-use password reset link
-- `POST /api/auth/reset-password` - Set a new password with a reset token
-- `POST /api/auth/logout` - Clear authentication session
-- `GET  /api/auth/me` - Fetch authenticated user profile & hostel context
-- `PUT  /api/auth/profile` - Update profile, phone, college, and avatar
-- `PUT  /api/auth/change-password` - Update account password
+All routes are prefixed with `/api`.
 
-### 🏢 Hostels (`/api/hostels`)
-- `GET    /api/hostels` - Search & filter hostels (City, Gender, Price, Amenities)
-- `GET    /api/hostels/:id` - Get hostel details with room inventory
-- `GET    /api/hostels/my/hostel` - Get logged-in hostel admin's property
-- `POST   /api/hostels` - Register hostel (Hostel Admin / Super Admin)
-- `PUT    /api/hostels/:id` - Update hostel details & rules
-- `PATCH  /api/hostels/:id/status` - Approve or reject hostel (Super Admin)
-- `DELETE /api/hostels/:id` - Remove hostel (Super Admin)
+### 🔐 Auth (`/auth`)
+- `POST /auth/register` – create a student or hostel-admin account
+- `POST /auth/login` – log in, issue access token and refresh cookie
+- `POST /auth/refresh` – rotate the refresh token and issue a new access token
+- `GET  /auth/session` – check the current session
+- `POST /auth/logout` – end the session
+- `GET  /auth/me` – profile and hostel context
+- `PUT  /auth/profile` – update profile and avatar
+- `PUT  /auth/change-password` – change password
 
-### 🛏️ Rooms (`/api/rooms`)
-- `GET    /api/rooms/hostel/:hostelId` - List rooms for a hostel
-- `GET    /api/rooms/:id` - Room details
-- `GET    /api/rooms/:id/check-availability` - Real-time bed availability check
-- `POST   /api/rooms` - Create new room (Hostel Admin)
-- `PUT    /api/rooms/:id` - Update room details, price, status
-- `DELETE /api/rooms/:id` - Delete room
+### 🏢 Hostels (`/hostels`)
+- `GET    /hostels` – search and filter
+- `GET    /hostels/cities` – list available cities
+- `GET    /hostels/:id` – hostel details with rooms
+- `GET    /hostels/my/hostel` – the logged-in admin's hostel
+- `GET    /hostels/admin/all` – all hostels (Super Admin)
+- `POST   /hostels` · `PUT /hostels/:id` – create or update (image upload supported)
+- `PATCH  /hostels/:id/status` – approve or reject (Super Admin)
+- `DELETE /hostels/:id` – remove (Super Admin)
 
-### 📅 Bookings (`/api/bookings`)
-- `POST   /api/bookings` - Create booking request (Student)
-- `GET    /api/bookings/my` - Get current student's bookings
-- `GET    /api/bookings/hostel` - Get bookings for admin's hostel
-- `GET    /api/bookings` - Get all bookings (Super Admin)
-- `PATCH  /api/bookings/:id/status` - Update status (Confirmed, Rejected, Checked-In, Completed)
-- `POST   /api/bookings/:id/cancel` - Cancel booking
+### 🛏️ Rooms (`/rooms`)
+- `GET    /rooms/hostel/:hostelId` – rooms of a hostel
+- `GET    /rooms/:id` – room details
+- `GET    /rooms/:id/check-availability` – live bed availability
+- `POST   /rooms` · `PUT /rooms/:id` · `DELETE /rooms/:id` – manage rooms (Hostel Admin)
 
-### 💳 Payments (`/api/payments`)
-- `POST /api/payments/create-order` - Create Razorpay payment order
-- `POST /api/payments/verify` - Verify HMAC signature & generate receipt
-- `GET  /api/payments` - Payment transaction history
-- `GET  /api/payments/receipt/:id` - Detailed printable payment receipt
+### 📅 Bookings (`/bookings`)
+- `POST   /bookings` – create a request (Student)
+- `GET    /bookings/my` – my bookings (Student)
+- `GET    /bookings/hostel` – my hostel's bookings (Hostel Admin)
+- `GET    /bookings` – all bookings (Super Admin)
+- `GET    /bookings/:id` – booking details
+- `PATCH  /bookings/:id/status` – move through the lifecycle
+- `POST   /bookings/:id/cancel` – cancel and compute the fee
+- `POST   /bookings/:id/reschedule` – request new dates
+- `POST   /bookings/:id/reschedule/:rescheduleId/decision` – approve or reject a reschedule
+- `PATCH  /bookings/:id/refund` – update refund status and amount (Hostel Admin / Super Admin)
 
-### ⭐ Reviews & Ratings (`/api/reviews`)
-- `GET  /api/reviews/hostel/:hostelId` - Get reviews for hostel
-- `POST /api/reviews` - Submit review (Verified students)
-- `DELETE /api/reviews/:id` - Remove review
+### 💳 Payments (`/payments`)
+- `POST /payments/create-order` – create a Razorpay order (rejected after the payment deadline)
+- `POST /payments/verify` – verify the signature and issue a receipt
+- `GET  /payments` – payment history
+- `GET  /payments/receipt/:id` – printable receipt
 
-### 💜 Saved Hostels (`/api/wishlist`)
-- `GET    /api/wishlist` - Get saved hostels, including availability and current prices
-- `POST   /api/wishlist/:hostelId` - Save an approved hostel (Student)
-- `DELETE /api/wishlist/:hostelId` - Remove a saved hostel (Student)
+### ⭐ Reviews (`/reviews`)
+- `GET    /reviews/hostel/:hostelId` – reviews for a hostel
+- `POST   /reviews` – submit a review (only after checkout)
+- `DELETE /reviews/:id` – remove a review
 
-### 📊 Dashboard Analytics (`/api/dashboard`)
-- `GET /api/dashboard/superadmin` - Platform KPIs, revenues, pending approvals
-- `GET /api/dashboard/hosteladmin` - Occupancy rate, bookings, property revenue
-- `GET /api/dashboard/student` - My active stays, total spent, next check-in
-#   b o o k i n g  
- 
+### 🔔 Notifications (`/notifications`)
+- `GET   /notifications` – list
+- `PATCH /notifications/read-all` – mark all as read
+- `PATCH /notifications/:id/read` – mark one as read
+
+### 👥 Users (`/users`, Super Admin)
+- `GET /users` · `GET /users/:id` · `PUT /users/:id` · `DELETE /users/:id`
+- `POST  /users/hostel-admin` – create a hostel admin
+- `PATCH /users/:id/toggle-status` – activate or deactivate
+
+### 📊 Dashboard (`/dashboard`)
+- `GET /dashboard/superadmin` – platform KPIs, revenue, pending approvals
+- `GET /dashboard/hosteladmin` – occupancy, bookings, revenue
+- `GET /dashboard/student` – active stays, total spent, next check-in
