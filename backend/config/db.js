@@ -2,6 +2,8 @@ import mongoose from 'mongoose';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import dns from 'dns';
 
+const DATABASE_NAME = 'hostel';
+
 // Fix for Windows querySrv ECONNREFUSED with Node.js DNS resolver
 try {
   dns.setServers(['8.8.8.8', '8.8.4.4', '1.1.1.1']);
@@ -33,6 +35,7 @@ export const connectDB = async () => {
     try {
       console.log('🔄 Connecting to MongoDB Atlas...');
       cachedPromise = mongoose.connect(mongoUri, {
+        dbName: DATABASE_NAME,
         serverSelectionTimeoutMS: 5000,
       });
       const conn = await cachedPromise;
@@ -49,7 +52,7 @@ export const connectDB = async () => {
   try {
     memoryServer = await MongoMemoryServer.create({
       instance: {
-        dbName: 'hostel_booking_db'
+        dbName: DATABASE_NAME
       }
     });
     const memoryUri = memoryServer.getUri();
