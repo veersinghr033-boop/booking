@@ -141,16 +141,7 @@ Create `frontend/.env` for production:
 
 ---
 
-## 🔑 Demo Accounts (local development only)
 
-Seeded for testing, with one-click login buttons on the login screen.
-
-| Role | Email | Password |
-| :--- | :--- | :--- |
-| Super Admin | `superadmin@hostelhub.com` | `Admin@12345` |
-| Hostel Admin 1 | `admin.skyline@hostelhub.com` | `Hostel@12345` |
-| Hostel Admin 2 | `admin.greenwood@hostelhub.com` | `Hostel@12345` |
-| Student | `student@hostelhub.com` | `Student@12345` |
 
 > ⚠️ **Do not seed or expose these accounts in production.** Change the passwords or remove the seed data before going public.
 
