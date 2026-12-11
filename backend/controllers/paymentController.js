@@ -5,6 +5,7 @@ import Hostel from '../models/Hostel.js';
 import Notification from '../models/Notification.js';
 import { getRazorpayInstance } from '../config/razorpay.js';
 import { generateTransactionId, generateReceiptNumber } from '../utils/bookingIdGenerator.js';
+import { appendStatusHistory } from '../utils/bookingLifecycle.js';
 import { sendBookingEmail } from '../utils/emailService.js';
 
 // @desc    Create Razorpay Order for a booking
@@ -205,21 +206,28 @@ export const verifyRazorpayPayment = async (req, res, next) => {
     }
 
     // Verify that the payment was initialized for this booking and student.
-    const payment = await Payment.findOne({
-      bookingId: booking._id,
-      studentId: req.user._id,
-    });
-    if (!payment) {
-      return res.status(400).json({
-        success: false,
-        message: 'Create a payment order before verifying payment',
-      });
-    }
-
-    if (!razorpay_order_id || payment.razorpayOrderId !== razorpay_order_id) {
+    if (typeof razorpay_order_id !== 'string' || !razorpay_order_id.trim()) {
       return res.status(400).json({
         success: false,
         message: 'Payment order does not match this booking',
+      });
+    }
+
+    const payment = await Payment.findOne({
+      bookingId: booking._id,
+      studentId: req.user._id,
+      razorpayOrderId: razorpay_order_id,
+    });
+    if (!payment) {
+      const initializedPayment = await Payment.exists({
+        bookingId: booking._id,
+        studentId: req.user._id,
+      });
+      return res.status(400).json({
+        success: false,
+        message: initializedPayment
+          ? 'Payment order does not match this booking'
+          : 'Create a payment order before verifying payment',
       });
     }
 

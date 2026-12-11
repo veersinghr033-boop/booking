@@ -17,7 +17,7 @@ import {
   getAdminBookingStatusNotificationMessage,
 } from '../utils/bookingLifecycle.js';
 import { recalculateRoomOccupancy } from '../utils/bookingLifecycleService.js';
-import { sendBookingEmail } from '../utils/emailService.js';
+import { sendBookingEmail, resolveHostelSender } from '../utils/emailService.js';
 
 // @desc    Create a new booking
 // @route   POST /api/bookings
@@ -195,6 +195,26 @@ export const createBooking = async (req, res, next) => {
       type: 'booking',
       link: `/student/bookings`,
     });
+
+    await sendBookingEmail({
+      to: finalStudentDetails.email,
+      event: 'booking-requested',
+      booking,
+      hostel,
+    });
+
+    if (hostel) {
+      const { hostelEmail } = await resolveHostelSender(booking, hostel);
+      if (hostelEmail) {
+        await sendBookingEmail({
+          to: hostelEmail,
+          event: 'hostel-new-booking',
+          booking,
+          hostel,
+          replyTo: finalStudentDetails.email,
+        });
+      }
+    }
 
     res.status(201).json({
       success: true,
@@ -522,6 +542,13 @@ export const cancelBooking = async (req, res, next) => {
       message: `Booking #${booking.bookingId} was cancelled. Reason: ${booking.cancellationReason}`,
       type: 'booking',
       link: isStudent ? '/hostel-admin/bookings' : '/student/bookings',
+    });
+
+    await sendBookingEmail({
+      to: booking.studentDetails?.email,
+      event: 'booking-cancelled',
+      booking,
+      reason: booking.cancellationReason,
     });
 
     res.status(200).json({

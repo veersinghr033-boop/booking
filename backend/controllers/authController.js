@@ -13,6 +13,7 @@ import {
 } from '../utils/generateToken.js';
 import { createPasswordResetToken, hashPasswordResetToken } from '../utils/passwordResetToken.js';
 import { sendPasswordResetEmail } from '../utils/emailService.js';
+import { resolveClientUrl } from '../utils/clientUrl.js';
 import { processUploadedFile } from '../middleware/uploadMiddleware.js';
 
 const MAX_ACTIVE_REFRESH_TOKENS = 5;
@@ -263,7 +264,7 @@ export const forgotPassword = async (req, res, next) => {
           }
         );
         if (updateResult.matchedCount > 0) {
-          const clientUrl = (process.env.CLIENT_URL || 'http://localhost:5173').replace(/\/+$/, '');
+          const clientUrl = resolveClientUrl(req);
           const resetUrl = `${clientUrl}/reset-password?token=${encodeURIComponent(token)}`;
           await sendPasswordResetEmail({ to: user.email, resetUrl });
         }

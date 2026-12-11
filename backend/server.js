@@ -14,6 +14,7 @@ import { seedData } from './seed.js';
 import { notFound, errorHandler } from './middleware/errorMiddleware.js';
 import User from './models/User.js';
 import { verifyAccessToken } from './utils/generateToken.js';
+import { getAllowedOrigins, normalizeOrigin } from './utils/clientUrl.js';
 import { emitRealtimeUpdate, setRealtimeServer } from './utils/realtime.js';
 
 import authRoutes from './routes/authRoutes.js';
@@ -40,19 +41,13 @@ const __dirname = path.dirname(__filename);
 const app = express();
 
 // Middleware
-const allowedOrigins = [
-  'http://localhost:5173',
-  'http://localhost:5174',
-  'http://localhost:3000',
-  'https://booking-murex-three.vercel.app',
-  'https://frontend-six-alpha-ql6dtf32br.vercel.app',
-  process.env.CLIENT_URL,
-].filter(Boolean);
+const allowedOrigins = getAllowedOrigins();
 
 app.use(
   cors({
     origin: (origin, callback) => {
-      if (!origin || allowedOrigins.includes(origin)) {
+      const normalized = normalizeOrigin(origin);
+      if (!normalized || allowedOrigins.includes(normalized)) {
         return callback(null, true);
       }
       return callback(null, true);
