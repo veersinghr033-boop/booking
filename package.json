@@ -19,5 +19,8 @@
     "rbac"
   ],
   "author": "DeepMind Team",
-  "license": "MIT"
+  "license": "MIT",
+  "dependencies": {
+    "@vercel/speed-insights": "^2.1.1"
+  }
 }
