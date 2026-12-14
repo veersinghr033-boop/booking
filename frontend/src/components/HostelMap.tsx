@@ -40,11 +40,37 @@ const MapViewport: React.FC<{ positions: [number, number][] }> = ({ positions })
     if (positions.length === 0) {
       map.setView(INDIA_CENTER, 5);
     } else if (positions.length === 1) {
-      map.setView(positions[0], 14);
+      map.setView(positions[0], 16);
     } else {
       map.fitBounds(positions, { padding: [28, 28], maxZoom: 13 });
     }
   }, [map, positions]);
+
+  return null;
+};
+
+export const MapSizeInvalidator: React.FC = () => {
+  const map = useMap();
+
+  useEffect(() => {
+    let frame = 0;
+    const invalidateSize = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => map.invalidateSize({ pan: false }));
+    };
+    const container = map.getContainer();
+    const observer = new ResizeObserver(invalidateSize);
+
+    observer.observe(container);
+    window.addEventListener('resize', invalidateSize);
+    invalidateSize();
+
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+      window.removeEventListener('resize', invalidateSize);
+    };
+  }, [map]);
 
   return null;
 };
@@ -56,44 +82,62 @@ export const HostelMap: React.FC<HostelMapProps> = ({ hostels, className = 'h-[4
     [locatedHostels]
   );
   const initialCenter = positions[0] || INDIA_CENTER;
+  const googleMapsUrl =
+    locatedHostels.length === 1
+      ? `https://www.google.com/maps/search/?api=1&query=${locatedHostels[0].latitude},${locatedHostels[0].longitude}`
+      : null;
 
   return (
     <div className={`relative w-full overflow-hidden rounded-2xl border border-slate-200 ${className}`}>
-      <MapContainer
-        center={initialCenter}
-        zoom={positions.length === 1 ? 14 : 5}
-        scrollWheelZoom={false}
-        className="z-0 h-full w-full"
-      >
-        <TileLayer
-          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-        />
-        <MapViewport positions={positions} />
-        {locatedHostels.map((hostel) => (
-          <Marker
-            key={hostel._id}
-            position={[hostel.latitude, hostel.longitude]}
-            icon={hostelPinIcon}
+      {locatedHostels.length > 0 ? (
+        <>
+          <MapContainer
+            center={initialCenter}
+            zoom={positions.length === 1 ? 16 : 5}
+            scrollWheelZoom={false}
+            className="z-0 h-full w-full"
           >
-            <Popup>
-              <div className="min-w-36 space-y-1 text-xs">
-                <p className="font-bold text-slate-900">{hostel.name}</p>
-                <p>From ₹{hostel.startingPrice.toLocaleString()}/mo</p>
-                <p>Rating: {hostel.rating > 0 ? hostel.rating.toFixed(1) : 'New'}</p>
-                <Link
-                  to={`/hostels/${hostel._id}`}
-                  className="inline-block pt-1 font-bold text-indigo-600"
-                >
-                  View hostel
-                </Link>
-              </div>
-            </Popup>
-          </Marker>
-        ))}
-      </MapContainer>
-      {locatedHostels.length === 0 && (
-        <div className="pointer-events-none absolute inset-0 z-[400] flex items-center justify-center">
+            <MapSizeInvalidator />
+            <TileLayer
+              attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+              url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+            />
+            <MapViewport positions={positions} />
+            {locatedHostels.map((hostel) => (
+              <Marker
+                key={hostel._id}
+                position={[hostel.latitude, hostel.longitude]}
+                icon={hostelPinIcon}
+              >
+                <Popup>
+                  <div className="min-w-36 space-y-1 text-xs">
+                    <p className="font-bold text-slate-900">{hostel.name}</p>
+                    <p>From ₹{hostel.startingPrice.toLocaleString()}/mo</p>
+                    <p>Rating: {hostel.rating > 0 ? hostel.rating.toFixed(1) : 'New'}</p>
+                    <Link
+                      to={`/hostels/${hostel._id}`}
+                      className="inline-block pt-1 font-bold text-indigo-600"
+                    >
+                      View hostel
+                    </Link>
+                  </div>
+                </Popup>
+              </Marker>
+            ))}
+          </MapContainer>
+          {googleMapsUrl && (
+            <a
+              href={googleMapsUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="absolute right-3 top-3 z-[500] rounded-lg bg-white px-3 py-2 text-xs font-semibold text-indigo-700 shadow-md hover:bg-indigo-50 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            >
+              Open in Google Maps
+            </a>
+          )}
+        </>
+      ) : (
+        <div className="flex h-full w-full items-center justify-center bg-slate-50 px-4">
           <span className="rounded-xl bg-white/95 px-4 py-3 text-center text-xs font-semibold text-slate-600 shadow-md">
             No hostel locations are available for these results.
           </span>

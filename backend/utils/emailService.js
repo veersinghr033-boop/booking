@@ -193,6 +193,7 @@ const sendEmail = async ({
   }
 };
 
+
 export const sendPasswordResetEmail = async ({ to, resetUrl }) => {
   try {
     const safeUrl = escapeHtml(resetUrl);

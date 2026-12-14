@@ -130,7 +130,20 @@ export const HostelDetailsPage: React.FC = () => {
   const handleBookingSuccess = () => {
     navigate('/student');
   };
+  const fetchReviews = async () => {
+    if (!id) return;
+    try {
+      const reviewRes = await reviewApi.getByHostel(id);
+      if (reviewRes.data.success) {
+        setReviews(reviewRes.data.reviews || [])
+      }
 
+
+    } catch (error) {
+      console.error('Failed to fetch reviews:', error);
+    }
+
+  }
   if (loading) {
     return (
       <div className="min-h-[70vh] flex items-center justify-center">
@@ -154,7 +167,7 @@ export const HostelDetailsPage: React.FC = () => {
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-10">
-      
+
       {/* Back button & Breadcrumb */}
       <div className="flex items-center gap-2 text-xs font-semibold text-slate-500">
         <Link to="/hostels" className="hover:text-indigo-600 flex items-center gap-1">
@@ -207,9 +220,8 @@ export const HostelDetailsPage: React.FC = () => {
             disabled={busyIds.has(hostel._id)}
             icon={
               <Heart
-                className={`h-4 w-4 ${
-                  savedIds.has(hostel._id) ? 'fill-rose-500 text-rose-500' : ''
-                }`}
+                className={`h-4 w-4 ${savedIds.has(hostel._id) ? 'fill-rose-500 text-rose-500' : ''
+                  }`}
               />
             }
             onClick={() => toggleWishlist(hostel)}
@@ -270,10 +282,10 @@ export const HostelDetailsPage: React.FC = () => {
 
       {/* Main Content Layout */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-10">
-        
+
         {/* Left 2 Cols: Details, Amenities, Rules, Rooms */}
         <div className="lg:col-span-2 space-y-10">
-          
+
           {/* Description */}
           <div className="bg-white p-6 sm:p-8 rounded-3xl border border-slate-200 space-y-4 shadow-sm">
             <h3 className="text-xl font-bold text-slate-900">About This Residence</h3>
@@ -384,7 +396,7 @@ export const HostelDetailsPage: React.FC = () => {
 
         {/* Right Col: Booking Card & Admin Info */}
         <div className="space-y-6">
-          
+
           {/* Quick Booking Box */}
           <div className="sticky top-24 bg-white p-6 rounded-3xl border border-indigo-100 shadow-xl shadow-indigo-100/40 space-y-5">
             <div>

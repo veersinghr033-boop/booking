@@ -4,7 +4,7 @@ import L from 'leaflet';
 import { Button, message } from 'antd';
 import { Crosshair } from 'lucide-react';
 import { HostelCoordinates } from '../types';
-import { INDIA_CENTER, hostelPinIcon } from './HostelMap';
+import { INDIA_CENTER, MapSizeInvalidator, hostelPinIcon } from './HostelMap';
 
 interface HostelLocationPickerProps {
   value?: HostelCoordinates | null;
@@ -97,6 +97,7 @@ export const HostelLocationPicker: React.FC<HostelLocationPickerProps> = ({
           scrollWheelZoom={false}
           className="h-full w-full"
         >
+          <MapSizeInvalidator />
           <TileLayer
             attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
             url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
